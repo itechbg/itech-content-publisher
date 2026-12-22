@@ -62,6 +62,27 @@ icp_expect( get_option( 'admin_email' ) === $setup_mail[0]['to'] && false !== st
 icp_expect( is_wp_error( ITech_CP_Setup::provision() ), 'duplicate account refused' );
 $second = ITech_CP_Setup::provision( $agent_id, true );
 icp_expect( ! is_wp_error( $second ) && '' === $second['login_password'] && false !== strpos( $setup_mail[1]['message'], $second['application_password'] ) && $agent->user_pass === get_userdata( $agent_id )->user_pass, 'explicit email opt-in and existing login unchanged' );
+$https_home = static function () { return 'https://example.com'; };
+$https_rest = static function () { return 'https://example.com/wp-json/mcp/mcp-adapter-default-server'; };
+$probe_seen = false;
+$probe_mock = static function ( $pre, $args, $url ) use ( &$probe_seen, $second ) {
+	$probe_seen = 'https://example.com/wp-json/mcp/mcp-adapter-default-server' === $url
+		&& 0 === $args['redirection'] && true === $args['sslverify']
+		&& 'Basic ' . base64_encode( $second['username'] . ':' . $second['application_password'] ) === $args['headers']['Authorization'];
+	return array( 'headers' => array(), 'body' => '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}', 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+};
+add_filter( 'home_url', $https_home );
+add_filter( 'rest_url', $https_rest );
+add_filter( 'pre_http_request', $probe_mock, 10, 3 );
+icp_expect( false !== strpos( ITech_CP_Setup::test_connection( $second['username'], $second['application_password'] ), 'succeeded' ) && $probe_seen, 'same-origin MCP probe verified with mocked response' );
+$foreign_rest = static function () { return 'https://other.example.com/wp-json/mcp/mcp-adapter-default-server'; };
+add_filter( 'rest_url', $foreign_rest, 20 );
+$probe_seen = false;
+icp_expect( false !== strpos( ITech_CP_Setup::test_connection( $second['username'], $second['application_password'] ), 'skipped' ) && ! $probe_seen, 'cross-origin probe blocked' );
+remove_filter( 'rest_url', $foreign_rest, 20 );
+remove_filter( 'pre_http_request', $probe_mock, 10 );
+remove_filter( 'rest_url', $https_rest );
+remove_filter( 'home_url', $https_home );
 wp_set_current_user( $c );
 icp_expect( is_wp_error( ITech_CP_Setup::revoke( $agent_id, $items[0]['uuid'] ) ), 'subscriber cannot revoke' );
 wp_set_current_user( $admin_id );
