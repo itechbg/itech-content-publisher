@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 0.2.2
+ * Version: 0.3.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -13,6 +13,8 @@
  */
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/class-itech-cp-seo.php';
+require_once __DIR__ . '/includes/class-itech-cp-studio.php';
+require_once __DIR__ . '/includes/class-itech-cp-connections.php';
 
 final class ITech_CP_Publisher {
 	const ROLE = 'itech_cp_author';
@@ -60,10 +62,10 @@ final class ITech_CP_Publisher {
 		return $post;
 	}
 	public static function rest_routes() {
-		foreach ( array( 'save-draft', 'submit-review', 'search-public' ) as $name ) {
+		foreach ( ITech_CP_Studio::ALL_TOOLS as $name ) {
 			register_rest_route( 'itech-content/v1', '/' . $name, array(
 				'methods' => 'search-public' === $name ? WP_REST_Server::READABLE : WP_REST_Server::CREATABLE,
-				'permission_callback' => array( __CLASS__, 'allowed' ),
+				'permission_callback' => static function () use ( $name ) { return ITech_CP_Studio::permitted( $name ); },
 				'callback' => static function ( $request ) use ( $name ) {
 					$ability = wp_get_ability( 'itech-content/' . $name );
 					if ( ! $ability ) {
@@ -98,6 +100,11 @@ final class ITech_CP_Publisher {
 			'featured_media' => array( 'type' => 'integer', 'minimum' => 0 ),
 			'seo_title' => array( 'type' => 'string', 'maxLength' => 200 ),
 			'seo_description' => array( 'type' => 'string', 'maxLength' => 500 ),
+			'focus_keyword' => array( 'type' => 'string', 'maxLength' => 150 ),
+			'og_title' => array( 'type' => 'string', 'maxLength' => 200 ),
+			'og_description' => array( 'type' => 'string', 'maxLength' => 500 ),
+			'canonical' => array( 'type' => 'string', 'maxLength' => 500 ),
+			'planned_date' => array( 'type' => 'string', 'maxLength' => 10 ),
 		);
 		$defs = array(
 			'save-draft' => array(
@@ -119,11 +126,14 @@ final class ITech_CP_Publisher {
 				'execute_callback' => array( __CLASS__, 'search' ),
 			),
 		);
+		$defs += ITech_CP_Studio::definitions();
 		foreach ( $defs as $name => $definition ) {
 			$definition['category'] = 'itech-content';
-			$definition['permission_callback'] = array( __CLASS__, 'allowed' );
+			$definition['permission_callback'] = static function () use ( $name ) { return ITech_CP_Studio::permitted( $name ); };
+			$callback = $definition['execute_callback'];
+			$definition['execute_callback'] = static function ( $input ) use ( $name, $callback ) { return ITech_CP_Studio::execute( $name, $callback, $input ); };
 			$definition['meta'] = $meta;
-			$definition['meta']['annotations'] = array( 'readonly' => 'search-public' === $name );
+			$definition['meta']['annotations'] = array( 'readonly' => ! in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt' ), true ) );
 			wp_register_ability( 'itech-content/' . $name, $definition );
 		}
 	}
@@ -140,6 +150,9 @@ final class ITech_CP_Publisher {
 		if ( $id && ! self::managed_draft( $id ) ) {
 			return self::denied();
 		}
+		$before = $id ? ITech_CP_Studio::snapshot( $id ) : false;
+		if ( ! empty( $input['canonical'] ) && ( 'https' !== wp_parse_url( $input['canonical'], PHP_URL_SCHEME ) || wp_parse_url( $input['canonical'], PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) ) { return self::invalid(); }
+		if ( ! empty( $input['planned_date'] ) && ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input['planned_date'] ) || ! checkdate( (int) substr( $input['planned_date'], 5, 2 ), (int) substr( $input['planned_date'], 8, 2 ), (int) substr( $input['planned_date'], 0, 4 ) ) ) ) { return self::invalid(); }
 		$slug = sanitize_title( $input['slug'] ?? $title );
 		if ( '' === $slug ) {
 			return self::invalid();
@@ -194,7 +207,7 @@ final class ITech_CP_Publisher {
 			return $result;
 		}
 		update_post_meta( $result, self::MARKER, 1 );
-		foreach ( array( 'seo_title', 'seo_description' ) as $key ) {
+		foreach ( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'canonical', 'planned_date' ) as $key ) {
 			if ( isset( $input[ $key ] ) ) {
 				update_post_meta( $result, '_itech_cp_' . $key, wp_slash( sanitize_text_field( $input[ $key ] ) ) );
 			}
@@ -206,6 +219,7 @@ final class ITech_CP_Publisher {
 				delete_post_thumbnail( $result );
 			}
 		}
+		ITech_CP_Studio::remember( $result, $before );
 		return array( 'id' => $result, 'status' => get_post_status( $result ) );
 	}
 	public static function submit( $input ) {
@@ -237,6 +251,10 @@ final class ITech_CP_Publisher {
 		echo '<p>' . esc_html__( 'Confirm SEO suggestions before publishing. Only a separate editor can apply them to the active SEO plugin.', 'itech-content-publisher' ) . '</p>';
 		echo '<p><strong>' . esc_html__( 'SEO title', 'itech-content-publisher' ) . '</strong><br>' . esc_html( get_post_meta( $post->ID, '_itech_cp_seo_title', true ) ) . '</p>';
 		echo '<p><strong>' . esc_html__( 'SEO description', 'itech-content-publisher' ) . '</strong><br>' . esc_html( get_post_meta( $post->ID, '_itech_cp_seo_description', true ) ) . '</p>';
+		foreach ( array( 'focus_keyword', 'og_title', 'og_description', 'canonical', 'planned_date' ) as $field ) {
+			$value = get_post_meta( $post->ID, '_itech_cp_' . $field, true );
+			if ( $value ) { echo '<p><strong>' . esc_html( $field ) . '</strong>: ' . esc_html( $value ) . '</p>'; }
+		}
 		if ( ITech_CP_SEO::can_review( $post->ID ) ) {
 			echo '<p><a class="button" href="' . esc_url( ITech_CP_SEO::review_url( $post->ID ) ) . '">' . esc_html__( 'Review and apply SEO suggestions', 'itech-content-publisher' ) . '</a></p>';
 		}
@@ -252,3 +270,9 @@ add_action( 'admin_menu', array( 'ITech_CP_SEO', 'menu' ) );
 add_action( 'admin_post_itech_cp_apply_seo', array( 'ITech_CP_SEO', 'handle' ) );
 
 add_action( 'rest_api_init', array( 'ITech_CP_Publisher', 'rest_routes' ) );
+
+add_action( 'admin_menu', array( 'ITech_CP_Studio', 'menu' ) );
+add_action( 'admin_post_itech_cp_settings', array( 'ITech_CP_Studio', 'save_settings' ) );
+add_action( 'rest_api_init', array( 'ITech_CP_Connections', 'metadata_route' ) );
+add_filter( 'rest_authentication_errors', array( 'ITech_CP_Connections', 'authenticate' ), 90 );
+add_filter( 'rest_post_dispatch', array( 'ITech_CP_Connections', 'challenge' ), 10, 3 );
