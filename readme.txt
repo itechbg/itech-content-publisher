@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,11 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 0.3.2 =
+* Administrator-only one-click connection provisioning and native Application Password generation and revocation.
+* Setup email to the site administrator; passwords excluded by default, with explicit per-operation opt-in.
+* One-time server-rendered credential display bypasses JavaScript conflicts.
 
 = 0.3.1 =
 * Generate a local editable starter Brand Voice on activation and migrate blank older profiles once.
