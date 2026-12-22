@@ -18,6 +18,25 @@ function icp_rest( $name, $input ) {
 }
 icp_expect( is_plugin_active( 'itech-content-publisher/itech-content-publisher.php' ), 'plugin activation' );
 icp_expect( (bool) wp_get_ability( 'itech-content/save-draft' ), 'ability registration' );
+icp_expect( false !== strpos( get_option( 'itech_cp_brand', '' ), 'Tests' ), 'activation generates brand profile' );
+$public_brand = wp_insert_post( array( 'post_title' => 'Public brand sample', 'post_status' => 'publish', 'post_content' => 'Public sample' ) );
+$private_brand = wp_insert_post( array( 'post_title' => 'Private brand secret', 'post_status' => 'private', 'post_content' => 'Private sample' ) );
+$protected_brand = wp_insert_post( array( 'post_title' => 'Protected brand secret', 'post_status' => 'publish', 'post_password' => 'test-only', 'post_content' => 'Protected sample' ) );
+$original_brand = get_option( 'itech_cp_brand' );
+$preview_brand = ITech_CP_Studio::generate_brand();
+icp_expect( false !== strpos( $preview_brand, 'Public brand sample' ) && false === strpos( $preview_brand, 'Private brand secret' ) && false === strpos( $preview_brand, 'Protected brand secret' ), 'brand preview only uses public titles' );
+icp_expect( $original_brand === get_option( 'itech_cp_brand' ), 'preview does not overwrite saved brand' );
+update_option( 'itech_cp_brand', 'Manually edited profile' );
+ITech_CP_Studio::initialize_brand();
+icp_expect( 'Manually edited profile' === get_option( 'itech_cp_brand' ), 'upgrade preserves edited brand' );
+update_option( 'itech_cp_brand', '' );
+ITech_CP_Studio::initialize_brand();
+icp_expect( '' === get_option( 'itech_cp_brand' ), 'intentionally cleared profile remains empty' );
+delete_option( 'itech_cp_brand_initialized' );
+ITech_CP_Studio::initialize_brand();
+icp_expect( '' !== get_option( 'itech_cp_brand' ), 'existing blank legacy profile migrates once' );
+foreach ( array( $public_brand, $private_brand, $protected_brand ) as $brand_post ) { wp_delete_post( $brand_post, true ); }
+
 $a = wp_insert_user( array( 'user_login' => 'icp-agent', 'user_pass' => wp_generate_password(), 'role' => 'itech_cp_author' ) );
 $b = wp_insert_user( array( 'user_login' => 'icp-other', 'user_pass' => wp_generate_password(), 'role' => 'itech_cp_author' ) );
 $c = wp_insert_user( array( 'user_login' => 'icp-reader', 'user_pass' => wp_generate_password(), 'role' => 'subscriber' ) );
