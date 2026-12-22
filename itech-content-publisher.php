@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 0.3.0
+ * Version: 0.3.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -22,6 +22,7 @@ final class ITech_CP_Publisher {
 	const MARKER = '_itech_cp_managed';
 
 	public static function activate() {
+		ITech_CP_Studio::initialize_brand();
 		add_role( self::ROLE, __( 'iTech Content Author', 'itech-content-publisher' ), array(
 			'read' => true, 'edit_posts' => true, 'upload_files' => true, self::CAP => true,
 		) );
@@ -276,3 +277,5 @@ add_action( 'admin_post_itech_cp_settings', array( 'ITech_CP_Studio', 'save_sett
 add_action( 'rest_api_init', array( 'ITech_CP_Connections', 'metadata_route' ) );
 add_filter( 'rest_authentication_errors', array( 'ITech_CP_Connections', 'authenticate' ), 90 );
 add_filter( 'rest_post_dispatch', array( 'ITech_CP_Connections', 'challenge' ), 10, 3 );
+
+add_action( 'admin_init', array( 'ITech_CP_Studio', 'maybe_initialize_brand' ) );
