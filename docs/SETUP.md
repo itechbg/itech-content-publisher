@@ -82,7 +82,7 @@ endpoint and REST tools remain available as before.
 
 1. Revoke any previously disclosed Application Passwords, and reset leaked
    login passwords. Open Tools → iTech Content Studio.
-2. Select your dedicated author in **Direct ChatGPT connection**. Click
+2. Select your dedicated author (or Create new dedicated author) in **Direct ChatGPT connection**. Click
    **Enable / reset ChatGPT connection**. This creates the local database
    state and registers the single public client. Root-site HTTPS and pretty
    permalinks are required; subdirectory home URLs are unsupported in this preview.
