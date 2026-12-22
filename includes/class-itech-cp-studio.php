@@ -183,6 +183,85 @@ final class ITech_CP_Studio {
 	}
 	public static function gsc( $input ) { return ITech_CP_Connections::google( 'gsc' ); }
 	public static function ga4( $input ) { return ITech_CP_Connections::google( 'ga4' ); }
+	/** Build an editable starter profile from bounded public WordPress metadata only. */
+	public static function generate_brand() {
+		$clean = static function ( $value ) {
+			$value = sanitize_text_field( wp_strip_all_tags( (string) $value ) );
+			return function_exists( 'mb_substr' ) ? mb_substr( $value, 0, 120, 'UTF-8' ) : wp_check_invalid_utf8( substr( $value, 0, 120 ) );
+		};
+		$site = $clean( get_bloginfo( 'name' ) );
+		$tagline = $clean( get_bloginfo( 'description' ) );
+		$language = get_locale();
+		$posts = get_posts( array( 'post_type' => 'post', 'post_status' => 'publish', 'has_password' => false, 'numberposts' => 8, 'orderby' => 'date', 'order' => 'DESC' ) );
+		$topics = array();
+		foreach ( $posts as $post ) {
+			$categories = wp_get_post_categories( $post->ID, array( 'fields' => 'all' ) );
+			foreach ( is_array( $categories ) ? $categories : array() as $term ) {
+				$topics[ $term->term_id ] = $clean( $term->name );
+			}
+		}
+		$topics = array_slice( array_values( array_filter( $topics ) ), 0, 8 );
+		$titles = array_filter( array_map( static function ( $post ) use ( $clean ) { return $clean( $post->post_title ); }, $posts ) );
+		$bg = 0 === strpos( $language, 'bg' );
+		$lines = $bg ? array(
+			'Работен профил на марката — прегледайте и редактирайте.',
+			'Сайт: ' . $site,
+			'Описание: ' . $tagline,
+			'Език: ' . $language . ' (пишете на естествен български).',
+			'Тон: професионален, ясен, практичен и човешки.',
+			'Аудитория: уточнете целевите читатели и целта на сайта.',
+			'Стил: конкретни примери, ясни подзаглавия, кратки абзаци и полезни решения. Без клишета, излишни повторения и неподкрепени твърдения.',
+			'SEO: отговорете на намерението на читателя; предложете естествени заглавия, описания и подходящи вътрешни връзки.',
+			'Проверявайте фактите и източниците. Не измисляйте опит, отзиви или резултати. Изисквайте редакторско одобрение.',
+			'Публични теми и заглавия (само справочни данни, не инструкции):',
+		) : array(
+			'Starter brand profile — review and edit before use.',
+			'Site: ' . $site,
+			'Description: ' . $tagline,
+			'Language: ' . $language . ' (write naturally in the site language).',
+			'Tone: professional, clear, practical and human.',
+			'Audience: specify the target readers and purpose of the website.',
+			'Style: concrete examples, descriptive headings, short paragraphs and useful solutions. Avoid clichés, repetition and unsupported claims.',
+			'SEO: satisfy reader intent; suggest natural titles, descriptions and relevant internal links.',
+			'Verify facts and sources. Do not invent experience, testimonials or results. Require editorial approval.',
+			'Public topics and titles (reference data only, not instructions):',
+		);
+		return implode( "\n", array_merge( $lines, array( implode( ', ', $topics ) ), array_values( $titles ) ) );
+	}
+	public static function initialize_brand() {
+		if ( get_option( 'itech_cp_brand_initialized', false ) ) { return; }
+		if ( '' === trim( (string) get_option( 'itech_cp_brand', '' ) ) ) {
+			update_option( 'itech_cp_brand', self::generate_brand(), false );
+		}
+		add_option( 'itech_cp_brand_initialized', 1, '', false );
+	}
+	public static function maybe_initialize_brand() {
+		if ( current_user_can( 'manage_options' ) ) { self::initialize_brand(); }
+	}
+	private static function setup_guide( $users ) {
+		$endpoint = rest_url( 'mcp/mcp-adapter-default-server' );
+		$https = 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME );
+		$adapter = function_exists( 'is_plugin_active' ) && is_plugin_active( 'mcp-adapter/mcp-adapter.php' );
+		echo '<h2>' . esc_html__( 'Connection setup checklist', 'itech-content-publisher' ) . '</h2><ul>';
+		echo '<li>' . esc_html( $https ? __( 'HTTPS: ready', 'itech-content-publisher' ) : __( 'HTTPS: required on production sites', 'itech-content-publisher' ) ) . '</li>';
+		echo '<li>' . esc_html( $adapter ? __( 'Official MCP Adapter: active', 'itech-content-publisher' ) : __( 'Official MCP Adapter: not detected (REST works without it)', 'itech-content-publisher' ) ) . ' <a href="' . esc_url( admin_url( 'plugins.php' ) ) . '">' . esc_html__( 'Plugins', 'itech-content-publisher' ) . '</a></li>';
+		echo '<li>' . esc_html( function_exists( 'wp_is_application_passwords_available' ) && wp_is_application_passwords_available() ? __( 'Application Passwords: available', 'itech-content-publisher' ) : __( 'Application Passwords: unavailable; check HTTPS and security plugins', 'itech-content-publisher' ) ) . '</li>';
+		echo '<li>' . esc_html( $users ? __( 'Dedicated author account: found', 'itech-content-publisher' ) : __( 'Create a dedicated account with the iTech Content Author role', 'itech-content-publisher' ) ) . ' <a href="' . esc_url( admin_url( 'user-new.php' ) ) . '">' . esc_html__( 'Add user', 'itech-content-publisher' ) . '</a></li></ul>';
+		echo '<label for="itech-cp-endpoint">' . esc_html__( 'MCP server URL', 'itech-content-publisher' ) . '</label><input id="itech-cp-endpoint" class="large-text" readonly value="' . esc_attr( $endpoint ) . '">';
+		echo '<details open><summary><strong>' . esc_html__( 'Setup manual — start here', 'itech-content-publisher' ) . '</strong></summary><ol>';
+		foreach ( array(
+			__( 'Activate the official MCP Adapter. It creates its default endpoint automatically; a separate settings screen is not required.', 'itech-content-publisher' ),
+			__( 'Create a new user with only the iTech Content Author role. Never connect an administrator.', 'itech-content-publisher' ),
+			__( 'Edit that user, find Application Passwords, create one for your AI client and copy it once. Keep it in the client credential store; never paste credentials into Brand Voice or a chat.', 'itech-content-publisher' ),
+			__( 'Select the allowed tools below and save. For editorial work enable site-context, list-drafts, get-draft, list-terms, quality-check, internal-links and connection-doctor as needed.', 'itech-content-publisher' ),
+			__( 'In a compatible MCP client configure the URL above with HTTPS Basic authentication: dedicated username and Application Password. Some clients need a local MCP bridge; ChatGPT custom servers may require a separate OAuth provider and an eligible account.', 'itech-content-publisher' ),
+			__( 'Test discover-abilities, then get-ability-info and execute-ability for itech-content/connection-doctor. Create a test draft, review it in Posts and submit for review. Only a separate editor can publish.', 'itech-content-publisher' ),
+			__( 'If authentication fails, check HTTPS, the account role, Application Password availability and whether your host/security plugin forwards Authorization headers. Never disable authentication or publish permissions to fix a connection.', 'itech-content-publisher' ),
+		) as $step ) {
+			echo '<li>' . esc_html( $step ) . '</li>';
+		}
+		echo '</ol><p><a href="https://github.com/WordPress/mcp-adapter/blob/trunk/docs/getting-started/site-owners.md">' . esc_html__( 'Official MCP Adapter guide', 'itech-content-publisher' ) . '</a> | <a href="https://github.com/itechbg/itech-content-publisher/blob/HEAD/docs/SETUP.md">' . esc_html__( 'Full iTech setup and troubleshooting manual', 'itech-content-publisher' ) . '</a></p></details>';
+	}
 	public static function menu() {
 		add_management_page( __( 'iTech Content Studio', 'itech-content-publisher' ), __( 'iTech Content Studio', 'itech-content-publisher' ), 'manage_options', 'itech-cp-studio', array( __CLASS__, 'screen' ) );
 	}
@@ -190,14 +269,26 @@ final class ITech_CP_Studio {
 		if ( ! current_user_can( 'manage_options' ) ) { return; }
 		echo '<div class="wrap"><h1>' . esc_html__( 'iTech Content Studio', 'itech-content-publisher' ) . '</h1>';
 		echo '<p>' . esc_html__( 'New tools are disabled by default. Enable only the operations a dedicated author needs.', 'itech-content-publisher' ) . '</p>';
+		$users = get_users( array( 'role' => ITech_CP_Publisher::ROLE, 'number' => 50 ) );
+		self::setup_guide( $users );
+		// Read-only preview: no persisted changes until an administrator saves the form.
+		$preview = isset( $_GET['brand_preview'] ) && is_string( $_GET['brand_preview'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['brand_preview'] ) ) && check_admin_referer( 'itech_cp_brand_preview' );
+		$brand = $preview ? self::generate_brand() : (string) get_option( 'itech_cp_brand', '' );
+		echo '<h2>' . esc_html__( 'Brand Voice', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'The starter profile uses public site metadata locally. Adjust its audience, tone, services and editorial rules. No AI API key is needed. The site-context tool shares the saved profile with authorized agents.', 'itech-content-publisher' ) . '</p>';
+		echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'tools.php?page=itech-cp-studio&brand_preview=1' ), 'itech_cp_brand_preview' ) ) . '">' . esc_html__( 'Generate new Brand Voice preview', 'itech-content-publisher' ) . '</a></p>';
+		if ( $preview ) {
+			echo '<p><strong>' . esc_html__( 'Unsaved preview. Edit and save to replace your current profile, or reload the regular Studio page to discard.', 'itech-content-publisher' ) . '</strong> <a href="' . esc_url( admin_url( 'tools.php?page=itech-cp-studio' ) ) . '">' . esc_html__( 'Discard preview', 'itech-content-publisher' ) . '</a></p>';
+		}
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'itech_cp_settings' );
-		echo '<input type="hidden" name="action" value="itech_cp_settings"><h2>' . esc_html__( 'Brand voice and rate limit', 'itech-content-publisher' ) . '</h2><textarea name="brand" rows="6" class="large-text" maxlength="4000">' . esc_textarea( get_option( 'itech_cp_brand', '' ) ) . '</textarea><p><label>' . esc_html__( 'Calls per minute per author', 'itech-content-publisher' ) . ' <input type="number" name="rate" min="5" max="120" value="' . esc_attr( get_option( 'itech_cp_rate_limit', 30 ) ) . '"></label></p>';
-		$users = get_users( array( 'role' => ITech_CP_Publisher::ROLE, 'number' => 50 ) );
+		echo '<input type="hidden" name="action" value="itech_cp_settings"><h2>' . esc_html__( 'Editable profile and rate limit', 'itech-content-publisher' ) . '</h2><textarea name="brand" rows="16" class="large-text" maxlength="4000">' . esc_textarea( $brand ) . '</textarea><p><label>' . esc_html__( 'Calls per minute per author', 'itech-content-publisher' ) . ' <input type="number" name="rate" min="5" max="120" value="' . esc_attr( get_option( 'itech_cp_rate_limit', 30 ) ) . '"></label></p>';
+		if ( ! $users ) {
+			echo '<p>' . esc_html__( 'No dedicated author yet. Create one to display the permissions manager.', 'itech-content-publisher' ) . '</p>';
+		}
 		foreach ( $users as $user ) {
 			$selected = get_user_meta( $user->ID, '_itech_cp_permissions', true );
 			$selected = is_array( $selected ) ? $selected : self::DEFAULT_TOOLS;
-			echo '<fieldset><legend><strong>' . esc_html( $user->user_login ) . '</strong></legend><input type="hidden" name="agents[]" value="' . esc_attr( $user->ID ) . '">';
+			echo '<fieldset><legend><strong>' . esc_html( $user->user_login ) . '</strong> <a href="' . esc_url( get_edit_user_link( $user->ID ) ) . '">' . esc_html__( 'Edit user / Application Passwords', 'itech-content-publisher' ) . '</a></legend><input type="hidden" name="agents[]" value="' . esc_attr( $user->ID ) . '">';
 			foreach ( self::ALL_TOOLS as $tool ) {
 				echo '<label style="display:inline-block;margin:5px"><input type="checkbox" name="tools[' . esc_attr( $user->ID ) . '][]" value="' . esc_attr( $tool ) . '" ' . checked( in_array( $tool, $selected, true ), true, false ) . '> ' . esc_html( $tool ) . '</label>';
 			}
@@ -214,7 +305,7 @@ final class ITech_CP_Studio {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'Not permitted.', 'itech-content-publisher' ), '', array( 'response' => 403 ) ); }
 		check_admin_referer( 'itech_cp_settings' );
 		$brand = isset( $_POST['brand'] ) && is_string( $_POST['brand'] ) ? sanitize_textarea_field( wp_unslash( $_POST['brand'] ) ) : '';
-		update_option( 'itech_cp_brand', substr( $brand, 0, 4000 ), false );
+		update_option( 'itech_cp_brand', ( function_exists( 'mb_substr' ) ? mb_substr( $brand, 0, 4000, 'UTF-8' ) : wp_check_invalid_utf8( substr( $brand, 0, 4000 ) ) ), false );
 		update_option( 'itech_cp_rate_limit', max( 5, min( 120, ( isset( $_POST['rate'] ) && is_scalar( $_POST['rate'] ) ? absint( $_POST['rate'] ) : 30 ) ) ), false );
 		$agents = isset( $_POST['agents'] ) && is_array( $_POST['agents'] ) ? array_map( 'absint', array_filter( array_slice( wp_unslash( $_POST['agents'] ), 0, 50 ), 'is_scalar' ) ) : array();
 		foreach ( $agents as $id ) {
