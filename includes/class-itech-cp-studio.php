@@ -270,6 +270,7 @@ final class ITech_CP_Studio {
 		echo '<div class="wrap"><h1>' . esc_html__( 'iTech Content Studio', 'itech-content-publisher' ) . '</h1>';
 		echo '<p>' . esc_html__( 'New tools are disabled by default. Enable only the operations a dedicated author needs.', 'itech-content-publisher' ) . '</p>';
 		$users = get_users( array( 'role' => ITech_CP_Publisher::ROLE, 'number' => 50 ) );
+		ITech_CP_Setup::panel( $users );
 		self::setup_guide( $users );
 		// Read-only preview: no persisted changes until an administrator saves the form.
 		$preview = isset( $_GET['brand_preview'] ) && is_string( $_GET['brand_preview'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['brand_preview'] ) ) && check_admin_referer( 'itech_cp_brand_preview' );
