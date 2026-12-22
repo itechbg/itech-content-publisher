@@ -62,6 +62,8 @@ jobs:
           wp plugin list --path="$site"
           wp config set WP_ENVIRONMENT_TYPE local --path="$site"
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path="$site"
+          wp rewrite structure '/%postname%/' --path="$site"
+          wp eval-file "$GITHUB_WORKSPACE/tests/oauth.php" --path="$site"
       - name: Authenticated MCP HTTP smoke
         run: |
           set -euo pipefail
@@ -73,6 +75,8 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8085/ >/dev/null && break; sleep 1; done
           python3 tests/mcp-http.py
+          export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
+          python3 tests/oauth-http.py
           wp user application-password delete icp-agent --all --path="$site"
           wp post list --name=itech-mcp-smoke --post_status=draft --field=ID --path="$site" | grep -Eq '^[0-9]+$'
 
