@@ -9,6 +9,11 @@ $req = static function ( $params, $json = false ) {
 	else { $r->set_body_params( $params ); }
 	return $r;
 };
+$created = get_user_by( 'login', ITech_CP_Setup::LOGIN );
+if ( $created ) { require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $created->ID ); }
+$expect( ITech_CP_OAuth::configure( 0 ), 'one-click fresh dedicated user and OAuth setup' );
+$created = get_user_by( 'login', ITech_CP_Setup::LOGIN );
+$expect( ITech_CP_Setup::eligible( $created ) && empty( WP_Application_Passwords::get_user_application_passwords( $created->ID ) ), 'OAuth setup creates least privilege user without issuing application password' );
 $expect( ITech_CP_OAuth::configure( $agent ), 'enable local OAuth' );
 $row = ITech_CP_OAuth::read();
 $client = $row['data']['client'];
