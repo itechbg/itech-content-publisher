@@ -23,3 +23,25 @@ password manager. A dedicated service account has no email inbox; the site
 administrator manages it. The plugin does not override core Application
 Password availability restrictions, and other plugins can still interfere with
 WordPress account creation or email delivery.
+
+### Local OAuth preview
+
+The opt-in local OAuth profile serves an isolated official-adapter MCP server
+with only iTech abilities. Administrator consent maps to the selected
+least-privilege author, never the administrator. The fixed ChatGPT callback
+is exact-matched, with issuer identification, S256 PKCE, state echo and
+nonce-protected explicit consent. Public-client registration is idempotent and
+does not allocate arbitrary records. No shared or client secret is needed.
+A dedicated fixed-size database state uses revision-conditional updates
+for code redemption and rotating refresh credentials. Only hashes of
+random codes and access/refresh tokens are stored. Codes expire in three
+minutes, access tokens in fifteen minutes, refresh grants after thirty
+days or 1024 rotations. Refresh replay of a used token invalidates its grant.
+One connection per installation; reauthorization replaces the previous grant
+on exchange. Disabled/changed user role or endpoint invalidates access.
+TLS is mandatory except disposable local localhost integration environments.
+No bearer token is accepted by the new OAuth handler on other REST routes.
+Use reverse-proxy rate limiting for the public authorization endpoints and
+protect database backups. This restricted implementation is not a certified
+general-purpose identity provider; independent review and live ChatGPT
+validation are required before production rollout or directory submission.
