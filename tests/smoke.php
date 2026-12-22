@@ -11,7 +11,7 @@ function icp_run( $name, $input ) {
 	return wp_get_ability( 'itech-content/' . $name )->execute( $input );
 }
 function icp_rest( $name, $input ) {
-	$r = new WP_REST_Request( 'POST', '/wp-abilities/v1/itech-content/' . $name . '/run' );
+	$r = new WP_REST_Request( 'POST', '/itech-content/v1/' . $name );
 	$r->set_header( 'Content-Type', 'application/json' );
 	$r->set_body( wp_json_encode( array( 'input' => $input ) ) );
 	return rest_do_request( $r );
