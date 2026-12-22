@@ -72,3 +72,43 @@ not indicate an invalid credential (some hosts block loopback or use a
 single-worker server). The result page and setup email provide a desktop MCP
 JSON configuration for the official Automattic remote bridge. The email omits
 the actual password unless the explicit secret-mail option was enabled.
+
+## Direct ChatGPT OAuth connection (0.4.0 preview)
+
+The local OAuth server runs entirely on your WordPress site. No WordPress.org
+account, OAuth SaaS, external identity provider or API key is required.
+Keep the official MCP Adapter activated locally. The previous Basic-auth MCP
+endpoint and REST tools remain available as before.
+
+1. Revoke any previously disclosed Application Passwords, and reset leaked
+   login passwords. Open Tools → iTech Content Studio.
+2. Select your dedicated author in **Direct ChatGPT connection**. Click
+   **Enable / reset ChatGPT connection**. This creates the local database
+   state and registers the single public client. Root-site HTTPS and pretty
+   permalinks are required; subdirectory home URLs are unsupported in this preview.
+3. Choose and save the author permissions needed for editorial work. The
+   connection grants no new WordPress capabilities and does not change the
+   existing permissions. Include site-context, connection-doctor, list-drafts,
+   get-draft, list-terms, quality-check and internal-links as needed.
+4. Copy the new dedicated MCP URL, normally
+   https://example.com/wp-json/mcp/itech-content-server.
+5. In ChatGPT, if your account permits custom MCP plugins, choose Plugins →
+   Add custom MCP server, paste the URL and choose OAuth / dynamic client
+   registration, public client (no client secret). If ChatGPT shows its
+   callback, verify the exact URI is
+   https://chatgpt.com/connector_platform_oauth_redirect.
+6. When redirected to WordPress, sign in as a site administrator and explicitly
+   approve the dedicated author grant. ChatGPT obtains tokens; no credentials
+   should be pasted in chat. Test a read-only tool and then a draft.
+7. Click Disable and revoke to invalidate local OAuth credentials. Reset
+   invalidates all existing local OAuth credentials and creates a new client ID.
+   Recreate the ChatGPT connection after reset.
+
+Discovery is served at /.well-known/oauth-authorization-server/itech-oauth
+and /.well-known/oauth-protected-resource/wp-json/mcp/itech-content-server.
+A host that blocks .well-known paths or strips Authorization must be fixed
+at the hosting layer; do not disable authentication. The fixed callback and
+single public client are intentional restrictions; callback-ID-specific
+redirects, OIDC, arbitrary client registration, CIMD and other client modes
+are not supported in this preview. No claim is made that every ChatGPT
+account supports this integration until tested in the live client.
