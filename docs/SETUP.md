@@ -13,3 +13,23 @@
 After submitting the post to pending review, a separate editor opens the iTech editorial review box and follows the review link. The dedicated agent cannot apply SEO metadata. Only one SEO provider can be active. The editor sees the proposed values, then explicitly confirms the POST action. An old review fingerprint or missing nonce prevents applying stale data. Existing nonempty fields shown in the proposal will be replaced; empty suggestions do not clear fields. Yoast uses REST post meta (29+), AIOSEO uses its registered REST field (4.9.8+; requires general page capability), Rank Math uses its native post meta with its on-page capability check. If a provider rejects or normalizes a value, review manually. No direct SQL, global SEO settings, robots, redirects, schema, or analytics credentials are exposed. A failed operation may have partially saved individual fields; inspect the provider UI before retrying.
 
 MCP transport: install the free official adapter from https://wordpress.org/plugins/mcp-adapter/. Its default endpoint is `/wp-json/mcp/mcp-adapter-default-server`. Configure a compatible client with a dedicated application password. Do not expose administrator credentials. The adapter can expose other plugins' abilities, so audit them independently and keep only the dedicated author role on the connected user.
+
+## Guided setup (0.3.1)
+
+1. Under Plugins, activate both iTech Content Publisher and the official MCP Adapter. No separate adapter settings page is necessary.
+2. Open Tools → iTech Content Studio. Check HTTPS, adapter state, Application Password availability and the dedicated account.
+3. If no account exists, use Add user. Use a unique username (e.g. itech-content-agent), a unique strong login password and the **iTech Content Author** role only. Do not select Administrator or Editor.
+4. Edit that user and create an Application Password named for your client. Copy it once into the client's credential store. Revoke it from the user screen if needed.
+5. The initial Brand Voice is produced locally from site name, description, locale and up to eight recent public non-password-protected posts and their categories. It is an editable starter, not AI-driven style analysis. On older installs, an empty profile is filled once. Existing nonempty profiles and later deliberate edits are retained.
+6. Review the profile and click Save permissions and context. Generate new Brand Voice preview does not save until you explicitly click Save; Discard preview restores the current saved profile. Never include secrets. Enable site-context for the dedicated author so the client can retrieve it.
+7. For editorial use, enable list-drafts, get-draft, list-terms, quality-check, internal-links and connection-doctor. Optionally enable rollback-draft, list-media, media-alt and editorial-calendar if needed. Leave analytics tools disabled until their read-only credentials are configured. The default three tools remain unchanged.
+8. Copy the MCP server URL displayed in Studio. In a compatible MCP client use Streamable HTTP and HTTPS Basic authentication with the dedicated username/Application Password. See the [official site owner guide](https://github.com/WordPress/mcp-adapter/blob/trunk/docs/getting-started/site-owners.md) for client-specific setup, including local bridges when required. For ChatGPT see the [custom MCP connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). The plain Application Password method may not be supported by all clients; do not choose anonymous access. OAuth requires an external compatible authorization server configured as described in STUDIO.md; this plugin does not issue OAuth tokens itself.
+9. Verify discovery, get-ability-info, and execute-ability for itech-content/connection-doctor. Then retrieve site-context, create a test draft, inspect it in Posts and submit for review. A human editor decides whether to publish. Verify the activity table and revoke any test credentials not needed.
+
+### Troubleshooting
+
+- No permissions checkboxes: there is no dedicated author account yet. Create one, then reopen the Studio.
+- 401/403: check role, enabled tool, application password, HTTPS, and Authorization header forwarding. Test with a compatible client. Do not disable authorization checks or elevate the agent.
+- 404: ensure both plugins are active; use the exact URL displayed in Studio. Check WordPress REST routes and permalink settings.
+- No Google data: report tools are optional, require separate scope-limited credentials and property IDs in wp-config.php, and must be explicitly permitted. See STUDIO.md.
+- Connection checklist is local configuration detection, not a live authentication or external reachability test.
