@@ -64,3 +64,11 @@ Existing credentials are listed by name and creation time with individual
 revoke buttons. Replacing a lost Application Password does not automatically
 revoke any older password. Revoke the lost one explicitly. Core capabilities,
 per-agent tool permissions and external OAuth configuration are not changed.
+
+The setup form also offers a same-origin HTTPS MCP initialization probe. This
+sends the new Application Password only to your own site's MCP endpoint,
+without redirects, and times out after six seconds. A failed loopback need
+not indicate an invalid credential (some hosts block loopback or use a
+single-worker server). The result page and setup email provide a desktop MCP
+JSON configuration for the official Automattic remote bridge. The email omits
+the actual password unless the explicit secret-mail option was enabled.
