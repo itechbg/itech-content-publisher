@@ -72,7 +72,15 @@ PRIMARY KEY  (id)
 	}
 	public static function enabled() { return self::active( self::read() ); }
 	public static function configure( $agent ) {
-		if ( ! self::admin() || ! self::transport() || ! get_option( 'permalink_structure' ) || '/' !== trailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) ) || ! ITech_CP_Setup::eligible( get_userdata( $agent ) ) || ! current_user_can( 'edit_user', $agent ) || ! self::install() ) { return false; }
+		if ( ! self::admin() || ! self::transport() || ! get_option( 'permalink_structure' ) || '/' !== trailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) ) || ! self::install() ) { return false; }
+		if ( ! $agent ) {
+			// New installs can configure OAuth without generating an Application Password.
+			if ( username_exists( ITech_CP_Setup::LOGIN ) ) { return false; }
+			$agent = wp_insert_user( array( 'user_login' => ITech_CP_Setup::LOGIN, 'user_pass' => wp_generate_password( 40, true, true ),
+				'user_email' => '', 'display_name' => 'iTech Content Agent', 'role' => ITech_CP_Publisher::ROLE ) );
+			if ( is_wp_error( $agent ) ) { return false; }
+		}
+		if ( ! ITech_CP_Setup::eligible( get_userdata( $agent ) ) || ! current_user_can( 'edit_user', $agent ) ) { return false; }
 		$row = self::read();
 		if ( ! $row ) { return false; }
 		$data = array( 'agent' => (int) $agent, 'client' => self::random(), 'issuer' => self::issuer(), 'resource' => self::resource() );
@@ -158,7 +166,7 @@ PRIMARY KEY  (id)
 		nocache_headers();
 		header( 'Referrer-Policy: no-referrer' );
 		header( "X-Frame-Options: DENY" );
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing -- OAuth request is validated exactly; consent POST separately verifies nonce bound to params.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- OAuth request is validated exactly; consent POST separately verifies nonce bound to params.
 		$p = self::parameters( isset( $_POST['consent'] ) ? $_POST : $_GET );
 		$row = self::read();
 		if ( ! self::transport() || ! self::valid_authorization( $row, $p ) ) { wp_die( esc_html__( 'Invalid OAuth request.', 'itech-content-publisher' ), '', array( 'response' => 400 ) ); }
@@ -268,7 +276,12 @@ PRIMARY KEY  (id)
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate exact bearer grammar, do not transform a credential.
 		$header = isset( $_SERVER['HTTP_AUTHORIZATION'] ) && is_string( $_SERVER['HTTP_AUTHORIZATION'] ) ? wp_unslash( $_SERVER['HTTP_AUTHORIZATION'] ) : '';
 		$id = preg_match( '/^Bearer ([A-Za-z0-9_-]{43})$/iD', $header, $m ) ? self::resolve( $m[1] ) : 0;
-		if ( ! $id ) { return new WP_Error( 'itech_oauth_required', __( 'OAuth access required.', 'itech-content-publisher' ), array( 'status' => 401 ) ); }
+		if ( ! $id ) {
+			if ( self::enabled() && ! headers_sent() ) {
+				header( 'WWW-Authenticate: Bearer resource_metadata="' . esc_url_raw( self::resource_metadata_url() ) . '", scope="' . self::SCOPE . '"' );
+				nocache_headers();
+			}
+			return new WP_Error( 'itech_oauth_required', __( 'OAuth access required.', 'itech-content-publisher' ), array( 'status' => 401 ) ); }
 		if ( is_wp_error( $result ) ) { return $result; }
 		wp_set_current_user( $id );
 		return ITech_CP_Publisher::allowed() ? true : new WP_Error( 'itech_oauth_denied', __( 'OAuth access denied.', 'itech-content-publisher' ), array( 'status' => 403 ) );
@@ -288,10 +301,11 @@ PRIMARY KEY  (id)
 		wp_nonce_field( 'itech_cp_oauth_configure' );
 		echo '<label>' . esc_html__( 'Dedicated author', 'itech-content-publisher' ) . ' <select name="agent">';
 		foreach ( $users as $user ) { if ( ITech_CP_Setup::eligible( $user ) ) { echo '<option value="' . esc_attr( $user->ID ) . '">' . esc_html( $user->user_login ) . '</option>'; } }
+		if ( ! username_exists( ITech_CP_Setup::LOGIN ) ) { echo '<option value="0">' . esc_html__( 'Create new dedicated author', 'itech-content-publisher' ) . '</option>'; }
 		echo '</select></label> ';
 		submit_button( __( 'Enable / reset ChatGPT connection', 'itech-content-publisher' ), 'primary', 'enable', false );
 		submit_button( __( 'Disable and revoke', 'itech-content-publisher' ), 'secondary', 'disable', false );
-		echo '</form><p>' . esc_html__( 'Reset invalidates all existing local OAuth credentials. Create the dedicated author in Connection Manager first if missing. Root site URL, pretty permalinks and HTTPS are required.', 'itech-content-publisher' ) . '</p>';
+		echo '</form><p>' . esc_html__( 'Reset invalidates all existing local OAuth credentials. Choose an existing author or create one automatically. Root site URL, pretty permalinks and HTTPS are required.', 'itech-content-publisher' ) . '</p>';
 	}
 	public static function handle_configure() {
 		if ( ! self::admin() || ! isset( $_POST['_wpnonce'] ) ) { wp_die( esc_html__( 'Not permitted.', 'itech-content-publisher' ), '', array( 'response' => 403 ) ); }
