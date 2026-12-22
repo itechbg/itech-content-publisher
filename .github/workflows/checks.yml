@@ -60,12 +60,12 @@ jobs:
           wp plugin install mcp-adapter --activate --path="$site"
           if [ -n "$SEO_PLUGIN" ]; then wp plugin install "$SEO_PLUGIN" --activate --path="$site"; fi
           wp plugin list --path="$site"
+          wp config set WP_ENVIRONMENT_TYPE local --path="$site"
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path="$site"
       - name: Authenticated MCP HTTP smoke
         run: |
           set -euo pipefail
           site="$RUNNER_TEMP/wordpress"
-          wp config set WP_ENVIRONMENT_TYPE local --path="$site"
           wp rewrite structure '/%postname%/' --path="$site"
           export ICP_TEST_PASSWORD="$(wp user application-password create icp-agent ci-mcp --porcelain --path="$site")"
           wp server --host=127.0.0.1 --port=8085 --path="$site" >"$RUNNER_TEMP/wp-http.log" 2>&1 &
