@@ -1,0 +1,87 @@
+name: WordPress checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wp: '7.1.2'
+            php: '8.2'
+            seo: ''
+          - wp: '7.1.3'
+            php: '8.3'
+            seo: 'wordpress-seo'
+          - wp: '7.1.4'
+            php: '8.2'
+            seo: 'seo-by-rank-math'
+          - wp: '7.1.5'
+            php: '8.3'
+            seo: 'all-in-one-seo-pack'
+          - wp: '7.2'
+            php: '8.3'
+            seo: ''
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test-only
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -ptest-only" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, curl, mbstring, xml, zip
+          tools: wp-cli
+          coverage: none
+      - run: find . -name '*.php' -not -path './dist/*' -print0 | xargs -0 -n1 php -l
+      - name: Install fresh WordPress and providers
+        env:
+          WP_VERSION: ${{ matrix.wp }}
+          SEO_PLUGIN: ${{ matrix.seo }}
+        run: |
+          set -eux
+          site="$RUNNER_TEMP/wordpress"
+          mkdir -p "$site"
+          wp core download --version="$WP_VERSION" --path="$site"
+          wp config create --path="$site" --dbname=wordpress --dbuser=root --dbpass=test-only --dbhost=127.0.0.1:3306
+          wp core install --path="$site" --url="http://localhost:8085" --title=Tests --admin_user=admin --admin_password='integration-only-Password-123!' --admin_email=admin@example.test --skip-email
+          wp plugin install "$(python3 scripts/build.py)" --activate --path="$site"
+          wp plugin install mcp-adapter --activate --path="$site"
+          if [ -n "$SEO_PLUGIN" ]; then wp plugin install "$SEO_PLUGIN" --activate --path="$site"; fi
+          wp plugin list --path="$site"
+          wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path="$site"
+      - name: Authenticated MCP HTTP smoke
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/wordpress"
+          wp config set WP_ENVIRONMENT_TYPE local --path="$site"
+          wp rewrite structure '/%postname%/' --path="$site"
+          export ICP_TEST_PASSWORD="$(wp user application-password create icp-agent ci-mcp --porcelain --path="$site")"
+          wp server --host=127.0.0.1 --port=8085 --path="$site" >"$RUNNER_TEMP/wp-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8085/ >/dev/null && break; sleep 1; done
+          python3 tests/mcp-http.py
+          wp user application-password delete icp-agent --all --path="$site"
+          wp post list --name=itech-mcp-smoke --post_status=draft --field=ID --path="$site" | grep -Eq '^[0-9]+$'
+
+  plugin-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build.py && unzip -q dist/*.zip -d build
+      - uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: './build/itech-content-publisher'
+          wp-version: '7.2'
