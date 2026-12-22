@@ -138,7 +138,7 @@ final class ITech_CP_SEO {
 		echo '</div>';
 	}
 	public static function handle() {
-		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		if ( 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
 			wp_die( esc_html__( 'POST required.', 'itech-content-publisher' ), '', array( 'response' => 405 ) );
 		}
 		$id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
