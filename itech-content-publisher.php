@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 0.2.1
+ * Version: 0.2.2
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -147,8 +147,8 @@ final class ITech_CP_Publisher {
 		// Avoid sequential duplicates. Concurrent clients must serialize draft creation.
 		$existing = get_posts( array( 'name' => $slug, 'post_type' => 'post',
 			'post_status' => array( 'publish', 'future', 'draft', 'pending', 'private' ),
-			'fields' => 'ids', 'numberposts' => 1, 'post__not_in' => $id ? array( $id ) : array() ) );
-		if ( $existing ) {
+			'fields' => 'ids', 'numberposts' => 2 ) );
+		if ( array_diff( $existing, array( $id ) ) ) {
 			return new WP_Error( 'itech_cp_duplicate', __( 'An article already uses this slug.', 'itech-content-publisher' ), array( 'status' => 409 ) );
 		}
 		$post = array(
