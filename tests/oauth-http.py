@@ -24,7 +24,7 @@ def call(method, params=None, auth=True, id=1, endpoint=url):
     except urllib.error.HTTPError as e: return e.code,{},e.headers
 params={"protocolVersion":protocol,"capabilities":{},"clientInfo":{"name":"oauth-ci","version":"1"}}
 status,_,headers=call("initialize",params,False)
-assert status==401 and "resource_metadata" in headers.get("WWW-Authenticate",""), (status,headers)
+assert status==401 and "resource_metadata" in headers.get("WWW-Authenticate",""), (status,dict(headers))
 for path in ["/.well-known/oauth-authorization-server/itech-oauth","/.well-known/oauth-protected-resource/wp-json/mcp/itech-content-server"]:
     with urllib.request.urlopen(base+path,timeout=20) as r:
         data=json.load(r)
