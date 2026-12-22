@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 0.2.0
+ * Version: 0.2.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -58,6 +58,26 @@ final class ITech_CP_Publisher {
 			return false;
 		}
 		return $post;
+	}
+	public static function rest_routes() {
+		foreach ( array( 'save-draft', 'submit-review', 'search-public' ) as $name ) {
+			register_rest_route( 'itech-content/v1', '/' . $name, array(
+				'methods' => 'search-public' === $name ? WP_REST_Server::READABLE : WP_REST_Server::CREATABLE,
+				'permission_callback' => array( __CLASS__, 'allowed' ),
+				'callback' => static function ( $request ) use ( $name ) {
+					$ability = wp_get_ability( 'itech-content/' . $name );
+					if ( ! $ability ) {
+						return new WP_Error( 'itech_cp_unavailable', __( 'Ability unavailable.', 'itech-content-publisher' ), array( 'status' => 503 ) );
+					}
+					$input = 'search-public' === $name ? array( 'query' => $request->get_param( 'query' ) ) : $request->get_json_params();
+					if ( 'search-public' !== $name && is_array( $input ) && array_key_exists( 'input', $input ) ) {
+						$input = $input['input'];
+					}
+					$result = $ability->execute( $input );
+					return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+				},
+			) );
+		}
 	}
 	public static function category() {
 		wp_register_ability_category( 'itech-content', array(
@@ -230,3 +250,5 @@ add_action( 'add_meta_boxes_post', array( 'ITech_CP_Publisher', 'boxes' ) );
 add_filter( 'map_meta_cap', array( 'ITech_CP_Publisher', 'protect_review' ), 10, 4 );
 add_action( 'admin_menu', array( 'ITech_CP_SEO', 'menu' ) );
 add_action( 'admin_post_itech_cp_apply_seo', array( 'ITech_CP_SEO', 'handle' ) );
+
+add_action( 'rest_api_init', array( 'ITech_CP_Publisher', 'rest_routes' ) );
