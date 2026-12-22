@@ -179,7 +179,7 @@ final class ITech_CP_Studio {
 		return array( 'site' => get_bloginfo( 'name' ), 'language' => get_locale(), 'brand_voice' => (string) get_option( 'itech_cp_brand', '' ), 'approval_required' => true );
 	}
 	public static function doctor( $input ) {
-		return array( 'https' => 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ), 'wp' => get_bloginfo( 'version' ), 'abilities' => function_exists( 'wp_get_ability' ), 'providers' => ITech_CP_SEO::providers(), 'tool_count' => count( array_filter( self::ALL_TOOLS, array( __CLASS__, 'permitted' ) ) ), 'oauth_configured' => ITech_CP_Connections::oauth_configured() );
+		return array( 'https' => 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ), 'wp' => get_bloginfo( 'version' ), 'abilities' => function_exists( 'wp_get_ability' ), 'providers' => ITech_CP_SEO::providers(), 'tool_count' => count( array_filter( self::ALL_TOOLS, array( __CLASS__, 'permitted' ) ) ), 'oauth_configured' => ITech_CP_Connections::oauth_configured() || ITech_CP_OAuth::enabled() );
 	}
 	public static function gsc( $input ) { return ITech_CP_Connections::google( 'gsc' ); }
 	public static function ga4( $input ) { return ITech_CP_Connections::google( 'ga4' ); }
@@ -270,6 +270,7 @@ final class ITech_CP_Studio {
 		echo '<div class="wrap"><h1>' . esc_html__( 'iTech Content Studio', 'itech-content-publisher' ) . '</h1>';
 		echo '<p>' . esc_html__( 'New tools are disabled by default. Enable only the operations a dedicated author needs.', 'itech-content-publisher' ) . '</p>';
 		$users = get_users( array( 'role' => ITech_CP_Publisher::ROLE, 'number' => 50 ) );
+		ITech_CP_OAuth::panel( $users );
 		ITech_CP_Setup::panel( $users );
 		self::setup_guide( $users );
 		// Read-only preview: no persisted changes until an administrator saves the form.
