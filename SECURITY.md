@@ -7,3 +7,7 @@ The custom abilities scope edits to managed drafts owned by the caller, use Word
 Revoke application passwords and remove/reassign dedicated users when retiring the integration. The role remains on deactivation or removal so that existing accounts and content are not silently reassigned.
 
 For vulnerabilities use GitHub private vulnerability reporting if enabled or contact iTech privately via https://itech.bg/. Do not include credentials or production article content in reports.
+
+## Studio security review
+
+New abilities default off; authorization remains role + per-tool permission + object ownership. OAuth is fail-closed and external, HTTPS only, exact issuer/audience/subject/scope/expiry and dedicated role, no bearer token storage or redirects. Google reports use fixed endpoints, explicit opt-in and externally supplied short-lived tokens. Audit records omit payloads/credentials. Rate limiter and bounded option audit are not atomic; use infrastructure limits and independent logs if concurrency or audit integrity matter. Draft rollback does not cover live posts or provider metadata and is not a backup. Native WP API and other plugins are outside per-tool policy. Media ALT can affect uses of an image elsewhere, so use dedicated draft assets. Test external OAuth and Google live before release.
