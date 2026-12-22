@@ -1,0 +1,50 @@
+<?php
+/** Disposable integration tests; do not run on production. */
+wp_set_current_user( get_user_by( 'login', 'admin' )->ID );
+$agent = get_user_by( 'login', 'icp-agent' )->ID;
+$expect = static function ( $ok, $label ) { if ( ! $ok ) { throw new RuntimeException( 'FAIL: ' . $label ); } echo "PASS: $label\n"; };
+$req = static function ( $params, $json = false ) {
+	$r = new WP_REST_Request( 'POST' );
+	if ( $json ) { $r->set_header( 'Content-Type', 'application/json' ); $r->set_body( wp_json_encode( $params ) ); }
+	else { $r->set_body_params( $params ); }
+	return $r;
+};
+$expect( ITech_CP_OAuth::configure( $agent ), 'enable local OAuth' );
+$row = ITech_CP_OAuth::read();
+$client = $row['data']['client'];
+$resource = ITech_CP_OAuth::resource();
+$reg = ITech_CP_OAuth::register( $req( array( 'redirect_uris' => array( ITech_CP_OAuth::REDIRECT ), 'token_endpoint_auth_method' => 'none' ), true ) );
+$expect( 201 === $reg->get_status() && $client === $reg->get_data()['client_id'], 'restricted public client registration' );
+$expect( 400 === ITech_CP_OAuth::register( $req( array( 'redirect_uris' => array( 'https://evil.example/redirect' ) ), true ) )->get_status(), 'foreign redirect rejected' );
+$verifier = str_repeat( 'a', 43 );
+$challenge = rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' );
+$p = array( 'client_id' => $client, 'resource' => $resource, 'redirect_uri' => ITech_CP_OAuth::REDIRECT, 'response_type' => 'code', 'code_challenge_method' => 'S256', 'code_challenge' => $challenge, 'state' => 'test-state', 'scope' => 'itech.content offline_access' );
+$expect( ITech_CP_OAuth::valid_authorization( $row, $p ), 'valid consent request' );
+$expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'code_challenge_method' => 'plain' ) ) ), 'plain PKCE refused' );
+$expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'scope' => 'itech.content admin' ) ) ), 'scope escalation refused' );
+$expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'resource' => 'https://evil.example' ) ) ), 'wrong audience refused' );
+wp_set_current_user( $agent );
+$expect( false === ITech_CP_OAuth::approve( $p ), 'agent cannot consent' );
+wp_set_current_user( get_user_by( 'login', 'admin' )->ID );
+$code = ITech_CP_OAuth::approve( $p );
+$expect( is_string( $code ) && strlen( $code ) === 43, 'admin consent issues code' );
+$t = array( 'client_id' => $client, 'resource' => $resource, 'redirect_uri' => ITech_CP_OAuth::REDIRECT, 'grant_type' => 'authorization_code', 'code' => $code, 'code_verifier' => $verifier );
+$expect( 400 === ITech_CP_OAuth::token( $req( array_replace( $t, array( 'code_verifier' => str_repeat( 'b', 43 ) ) ) ) )->get_status(), 'wrong verifier refused' );
+$r = ITech_CP_OAuth::token( $req( $t ) );
+$expect( 200 === $r->get_status(), 'valid token exchange' );
+$tokens = $r->get_data();
+$expect( $agent === ITech_CP_OAuth::resolve( $tokens['access_token'] ) && 0 === ITech_CP_OAuth::resolve( $tokens['refresh_token'] ), 'token types and role bound' );
+$expect( 400 === ITech_CP_OAuth::token( $req( $t ) )->get_status(), 'code cannot be reused' );
+$refresh = array( 'client_id' => $client, 'resource' => $resource, 'grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token'] );
+$r = ITech_CP_OAuth::token( $req( $refresh ) );
+$expect( 200 === $r->get_status(), 'refresh rotation' );
+$rotated = $r->get_data();
+$expect( 0 === ITech_CP_OAuth::resolve( $tokens['access_token'] ) && $agent === ITech_CP_OAuth::resolve( $rotated['access_token'] ), 'old access invalidated' );
+$expect( 400 === ITech_CP_OAuth::token( $req( $refresh ) )->get_status() && 0 === ITech_CP_OAuth::resolve( $rotated['access_token'] ), 'refresh replay revokes grant' );
+$code = ITech_CP_OAuth::approve( $p );
+$t['code'] = $code;
+$r = ITech_CP_OAuth::token( $req( $t ) );
+$latest = $r->get_data();
+$expect( 200 === $r->get_status() && 200 === ITech_CP_OAuth::revoke( $req( array( 'client_id' => $client, 'token' => $latest['refresh_token'] ) ) )->get_status() && 0 === ITech_CP_OAuth::resolve( $latest['access_token'] ), 'revocation endpoint' );
+// Save one fresh access token into the shell via a separate fixture for real HTTP testing.
+$expect( ITech_CP_OAuth::disable() && ! ITech_CP_OAuth::enabled(), 'administrator disable' );
