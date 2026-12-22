@@ -10,3 +10,8 @@ See [setup](docs/SETUP.md), [security](SECURITY.md), and [release gate](docs/TES
 Open Tools → iTech Content Studio for the guided setup, editable starter Brand Voice, per-author permissions and connection URL. The starter profile is generated locally using public metadata, not an external AI service.
 
 Connection Manager creates a dedicated user and native WordPress Application Password in one operation or issues a new credential for an existing dedicated author. The site administrator receives connection details; secret email is deliberately opt-in.
+
+Version 0.4.0 adds a local OAuth 2.1-profile preview for direct ChatGPT access.
+The dedicated MCP server exposes only iTech abilities, requests explicit
+site-admin consent, and retains the author permission model. See SETUP.md
+for the exact callback, prerequisites, and known limitations.
