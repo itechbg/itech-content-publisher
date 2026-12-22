@@ -1,6 +1,6 @@
 # Release gate
 
-Do not submit version 0.2.0 to WordPress.org. This is a development preview. At least five independent, successful WordPress integration runs of the final candidate are required; syntax checks are not integration tests.
+Do not submit version 0.2.1 to WordPress.org. This is a development preview. At least five independent, successful WordPress integration runs of the final candidate are required; syntax checks are not integration tests.
 
 The CI matrix provisions fresh WordPress/MySQL sites with 7.1.2, 7.1.3, 7.1.4, 7.1.5 and 7.2, using PHP 8.2/8.3. Tests exercise actual WordPress ability registration, REST dispatch, role permissions, draft persistence, HTML filtering, Bulgarian SEO suggestions, duplicate slug, another user's draft, approval and public search. The WordPress Plugin Check job must also pass. CI activates the MCP Adapter and tests the SEO provider on separate database-backed installations. Real MCP transport and HTTPS application-password authentication require additional staging verification.
 
