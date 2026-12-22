@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.2.2
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,11 +12,11 @@ Prepare article drafts through WordPress Abilities API, with editorial approval 
 
 == Description ==
 
-iTech Content Publisher is a free development preview for editorial workflows. It registers three restricted WordPress abilities: save an article draft, submit a draft for review, and search public articles. An editor reviews and publishes through the normal WordPress editor. No API in this plugin publishes an article.
+iTech Content Publisher is a free development preview for editorial workflows. It registers restricted content, editorial, media discovery, quality and analytics abilities. New tools require explicit administrator permission. An editor reviews and publishes through the normal WordPress editor. No API in this plugin publishes an article.
 
 The plugin stores SEO suggestions. A separate editor can explicitly apply them to Yoast SEO 29+, Rank Math, or AIOSEO 4.9.8+. Exactly one provider must be active. It does not generate independent frontend metadata.
 
-The optional WordPress MCP Adapter makes these abilities discoverable to compatible MCP clients. It is not bundled or required for REST access. The plugin does not make outbound requests, collect telemetry, or require a paid service.
+The optional WordPress MCP Adapter makes these abilities discoverable to compatible MCP clients. It is not bundled or required for REST access. The plugin does not collect telemetry. Optional external OAuth token introspection and Google read-only reporting require explicit configuration and make outbound HTTPS requests. See the source repository documentation for required accounts, scopes and data flows.
 
 Source and development: https://github.com/itechbg/itech-content-publisher
 
@@ -44,8 +44,15 @@ Yes. Articles and editorial suggestions are retained deliberately. Revoke applic
 
 == Changelog ==
 
+= 0.3.0 =
+* Per-agent permissions, activity records, draft undo, editorial tools, optional OAuth resource server and Google reports.
+
 = 0.2.2 =
 * Editor-approved SEO provider synchronization, pending-post protection and MCP HTTP integration test.
 
 = 0.1.0 =
 * Initial development preview with draft and review abilities.
+
+== External services ==
+
+Optional Google reports use Search Console and Analytics Data APIs. Google receives the configured OAuth access token, property ID and reporting parameters only when an enabled tool is called. See https://developers.google.com/webmaster-tools/v1/searchanalytics/query and https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport. Google terms: https://developers.google.com/terms and privacy: https://policies.google.com/privacy. Optional OAuth token introspection sends the bearer token and resource credentials to your configured authorization server only. Consult that provider’s terms and privacy policy before enabling.
