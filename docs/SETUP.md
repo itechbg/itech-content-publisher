@@ -33,3 +33,34 @@ MCP transport: install the free official adapter from https://wordpress.org/plug
 - 404: ensure both plugins are active; use the exact URL displayed in Studio. Check WordPress REST routes and permalink settings.
 - No Google data: report tools are optional, require separate scope-limited credentials and property IDs in wp-config.php, and must be explicitly permitted. See STUDIO.md.
 - Connection checklist is local configuration detection, not a live authentication or external reachability test.
+
+## One-click Connection Manager (0.3.2)
+
+Open **Tools → iTech Content Studio → Connection Manager**. Select the existing
+dedicated author (for example itech-content-agent) or create a new account. Click
+**Create secure connection**. New users receive a random 40-character login
+password and a native WordPress Application Password. Existing users keep their
+login password and permissions. If the standard username is already occupied
+by an unrelated account, use the regular Users screen to create a different
+dedicated author, then select that account.
+
+No JavaScript is needed to reveal the resulting credentials. Copy them from
+the one-time server-rendered result page. WordPress stores the hashes, not the
+plaintext credentials. The plugin checks the newly stored hash locally; it
+does not claim that external MCP traffic can reach your host. Activate the MCP
+Adapter and test connectivity in the chosen client.
+
+The setup email goes only to Settings → General → Administration Email Address.
+By default it contains the username, MCP and REST URLs, credential name,
+management and manual links, but no passwords. If you explicitly select **Also
+include new passwords in email**, the message includes the new Application
+Password and, for new accounts only, the login password. Email is not a secure
+secret store: SMTP providers, mailboxes, backups or mail logging plugins may
+retain plaintext. Use a password manager and revoke any exposed credentials.
+A success result means WordPress accepted the email for sending, not that it
+arrived. A failed send does not invalidate the credential.
+
+Existing credentials are listed by name and creation time with individual
+revoke buttons. Replacing a lost Application Password does not automatically
+revoke any older password. Revoke the lost one explicitly. Core capabilities,
+per-agent tool permissions and external OAuth configuration are not changed.
