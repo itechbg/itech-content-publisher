@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.2
+Stable tag: 0.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,10 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 0.4.0 =
+* Opt-in local OAuth authorization code/PKCE server with dedicated MCP endpoint, explicit administrator consent, rotating refresh tokens, and revocation.
+* No external authorization provider needed for the local OAuth flow. Existing Basic and external OAuth integrations remain available.
 
 = 0.3.2 =
 * Administrator-only one-click connection provisioning and native Application Password generation and revocation.
