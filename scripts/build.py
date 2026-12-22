@@ -3,7 +3,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 dist = root / 'dist'
 dist.mkdir(exist_ok=True)
-archive = dist / 'itech-content-publisher-0.2.0.zip'
+archive = dist / 'itech-content-publisher-0.2.1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
     for name in ['itech-content-publisher.php', 'readme.txt', 'LICENSE', 'includes/class-itech-cp-seo.php']:
         z.write(root / name, 'itech-content-publisher/' + name)
