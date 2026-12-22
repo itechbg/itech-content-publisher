@@ -3,9 +3,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 dist = root / 'dist'
 dist.mkdir(exist_ok=True)
-archive = dist / 'itech-content-publisher-0.3.0.zip'
+archive = dist / 'itech-content-publisher-0.3.1.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
-    for name in ['itech-content-publisher.php', 'readme.txt', 'LICENSE', 'includes/class-itech-cp-seo.php', 'includes/class-itech-cp-studio.php', 'includes/class-itech-cp-connections.php']:
+    for name in ['itech-content-publisher.php', 'readme.txt', 'LICENSE', 'includes/class-itech-cp-seo.php', 'includes/class-itech-cp-studio.php', 'includes/class-itech-cp-connections.php', 'docs/SETUP.md', 'docs/STUDIO.md', 'SECURITY.md']:
         z.write(root / name, 'itech-content-publisher/' + name)
 with ZipFile(archive) as z:
     assert z.testzip() is None
