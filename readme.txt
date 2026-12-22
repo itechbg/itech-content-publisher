@@ -2,8 +2,9 @@
 Contributors: itechbg
 Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.2.1
+Stable tag: 0.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,7 +44,7 @@ Yes. Articles and editorial suggestions are retained deliberately. Revoke applic
 
 == Changelog ==
 
-= 0.2.1 =
+= 0.2.2 =
 * Editor-approved SEO provider synchronization, pending-post protection and MCP HTTP integration test.
 
 = 0.1.0 =
