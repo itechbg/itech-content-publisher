@@ -1,6 +1,6 @@
 """Real MCP HTTP smoke against dedicated OAuth server; no real user credentials."""
 import json, os, urllib.request, urllib.error
-base = "http://127.0.0.1:8085"
+base = "http://localhost:8085"
 token = os.environ["ICP_OAUTH_TOKEN"]
 url = base + "/index.php?rest_route=/mcp/itech-content-server"
 session = None
