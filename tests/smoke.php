@@ -71,5 +71,60 @@ wp_set_current_user( $a );
 icp_expect( is_wp_error( icp_run( 'save-draft', $input ) ), 'published article edit denied' );
 $found = icp_run( 'search-public', array( 'query' => 'Техническо' ) );
 icp_expect( is_array( $found ) && in_array( $id, array_column( $found, 'id' ), true ), 'public article search' );
+// New features are explicitly opt-in per agent.
+icp_expect( is_wp_error( icp_run( 'list-drafts', array( 'page' => 1 ) ) ), 'new tool denied by default' );
+update_user_meta( $a, '_itech_cp_permissions', ITech_CP_Studio::ALL_TOOLS );
+update_option( 'itech_cp_rate_limit', 120, false );
+$draft = icp_run( 'save-draft', array( 'title' => 'Studio test', 'slug' => 'studio-test', 'content' => '<h2>First</h2><p>First version</p>', 'focus_keyword' => 'studio', 'planned_date' => '2027-01-05' ) );
+icp_expect( is_array( $draft ) && ! empty( $draft['id'] ), 'studio draft created' );
+$draft_id = $draft['id'];
+$details = icp_run( 'get-draft', array( 'id' => $draft_id ) );
+icp_expect( 'studio' === $details['focus_keyword'] && '2027-01-05' === $details['planned_date'], 'advanced SEO suggestions and planned date' );
+icp_expect( ! is_wp_error( icp_run( 'save-draft', array( 'id' => $draft_id, 'title' => 'Studio test', 'slug' => 'studio-test', 'content' => '<p>Second version</p>' ) ) ), 'snapshot created on edit' );
+icp_expect( ! is_wp_error( icp_run( 'rollback-draft', array( 'id' => $draft_id ) ) ) && false !== strpos( get_post( $draft_id )->post_content, 'First version' ), 'restore prior draft' );
+icp_expect( is_wp_error( icp_run( 'rollback-draft', array( 'id' => $draft_id ) ) ), 'undo replay denied' );
+icp_expect( ! is_wp_error( icp_run( 'save-draft', array( 'id' => $draft_id, 'title' => 'Studio test', 'slug' => 'studio-test', 'content' => '<p>Third version</p>' ) ) ), 'new undo snapshot' );
+wp_update_post( array( 'ID' => $draft_id, 'post_content' => '<p>Manual change</p>' ) );
+icp_expect( is_wp_error( icp_run( 'rollback-draft', array( 'id' => $draft_id ) ) ), 'rollback rejects changed content' );
+$quality = icp_run( 'quality-check', array( 'id' => $draft_id ) );
+icp_expect( is_array( $quality ) && isset( $quality['issues'] ), 'quality check' );
+icp_expect( is_array( icp_run( 'list-media', array( 'page' => 1 ) ) ) && is_array( icp_run( 'list-terms', array( 'page' => 1 ) ) ), 'media and taxonomy discovery' );
+icp_expect( is_array( icp_run( 'internal-links', array( 'query' => 'Техническо' ) ) ), 'internal links' );
+icp_expect( is_array( icp_run( 'editorial-calendar', array( 'page' => 1 ) ) ), 'editorial calendar' );
+update_option( 'itech_cp_brand', 'Professional Bulgarian', false );
+icp_expect( 'Professional Bulgarian' === icp_run( 'site-context', array( 'page' => 1 ) )['brand_voice'], 'brand rules' );
+icp_expect( is_array( icp_run( 'connection-doctor', array( 'page' => 1 ) ) ), 'safe connection diagnostics' );
+icp_expect( is_wp_error( icp_run( 'search-console', array( 'page' => 1 ) ) ), 'Google unavailable without explicit credentials' );
+icp_expect( count( get_option( 'itech_cp_activity', array() ) ) > 0, 'activity log records calls' );
+wp_set_current_user( $b );
+update_user_meta( $b, '_itech_cp_permissions', ITech_CP_Studio::ALL_TOOLS );
+icp_expect( is_wp_error( icp_run( 'get-draft', array( 'id' => $draft_id ) ) ), 'foreign draft read denied' );
+wp_set_current_user( $a );
+$claims = array( 'active' => true, 'iss' => 'https://auth.example.test', 'aud' => array( 'https://site.example.test/mcp' ), 'sub' => 'agent', 'exp' => time() + 60, 'scope' => 'itech.content' );
+icp_expect( ITech_CP_Connections::validate_claims( $claims, 'https://auth.example.test', 'https://site.example.test/mcp', 'agent', time() ), 'OAuth valid claims' );
+icp_expect( ! ITech_CP_Connections::validate_claims( $claims, 'https://auth.example.test', 'https://wrong.example.test/mcp', 'agent', time() ), 'OAuth wrong audience denied' );
+$claims['exp'] = time() - 1;
+icp_expect( ! ITech_CP_Connections::validate_claims( $claims, 'https://auth.example.test', 'https://site.example.test/mcp', 'agent', time() ), 'OAuth expired token denied' );
+// Simulated upstream, no real Google or OAuth credentials are used by CI.
+define( 'ITECH_CP_GOOGLE_ACCESS_TOKEN', 'ci-mock-token' );
+define( 'ITECH_CP_GSC_PROPERTY', 'sc-domain:example.test' );
+define( 'ITECH_CP_GA4_PROPERTY', '123456' );
+$google_mock = static function ( $pre, $args, $url ) {
+	if ( false !== strpos( $url, 'https://www.googleapis.com/webmasters/v3/sites/' ) || false !== strpos( $url, 'https://analyticsdata.googleapis.com/v1beta/properties/123456:runReport' ) ) {
+		icp_expect( 0 === $args['redirection'] && true === $args['sslverify'], 'Google TLS and no redirects' );
+		return array( 'headers' => array(), 'body' => '{"rows":[{"test":"mock"}]}', 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+	}
+	return $pre;
+};
+add_filter( 'pre_http_request', $google_mock, 10, 3 );
+icp_expect( 'mock' === icp_run( 'search-console', array( 'page' => 1 ) )['rows'][0]['test'], 'Search Console request and response' );
+icp_expect( 'mock' === icp_run( 'analytics-report', array( 'page' => 1 ) )['rows'][0]['test'], 'GA4 request and response' );
+remove_filter( 'pre_http_request', $google_mock, 10 );
+update_option( 'itech_cp_rate_limit', 5, false );
+set_transient( 'itech_cp_rate_' . $a . '_' . floor( time() / 60 ), 5, 120 );
+$limited = icp_run( 'connection-doctor', array( 'page' => 1 ) );
+icp_expect( is_wp_error( $limited ) && 429 === $limited->get_error_data()['status'], 'rate limit' );
+delete_transient( 'itech_cp_rate_' . $a . '_' . floor( time() / 60 ) );
+update_option( 'itech_cp_rate_limit', 30, false );
 echo 'ALL SCENARIOS PASSED on WP ' . get_bloginfo( 'version' ) . ' PHP ' . PHP_VERSION . "\n";
 if ( is_dir( '/testresults' ) ) { file_put_contents( '/testresults/success.txt', 'PASS' ); }
