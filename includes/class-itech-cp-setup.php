@@ -77,9 +77,49 @@ final class ITech_CP_Setup {
 		} else {
 			$message .= "Passwords were displayed once in the administrator setup screen. They are not included in this email. Generate a replacement in Content Studio if needed.\n";
 		}
+		$message .= "\nDesktop MCP configuration (Node.js required; keep private):\n" . self::client_config( $details, $email_secrets ) . "\n";
 		$details['mail_sent'] = wp_mail( $admin_email, 'iTech Content Publisher — connection setup', $message );
 		ITech_CP_Studio::audit( array( 'time' => gmdate( 'c' ), 'user' => get_current_user_id(), 'tool' => 'connection-provision', 'status' => 'ok' ) );
 		return $details;
+	}
+	/** Optional same-origin HTTPS probe; no redirects, no secrets in output. */
+	public static function test_connection( $username, $password ) {
+		if ( ! self::authorized() ) { return 'not permitted'; }
+		$url = rest_url( 'mcp/mcp-adapter-default-server' );
+		$target = wp_parse_url( $url );
+		$home = wp_parse_url( home_url() );
+		if ( ! is_array( $target ) || ! is_array( $home ) || 'https' !== ( $target['scheme'] ?? '' ) || 'https' !== ( $home['scheme'] ?? '' )
+			|| ( $target['host'] ?? '' ) !== ( $home['host'] ?? '' ) || ( $target['port'] ?? 443 ) !== ( $home['port'] ?? 443 )
+			|| isset( $target['user'] ) || isset( $target['pass'] ) ) {
+			return __( 'Live test skipped: MCP endpoint is not on the same HTTPS origin.', 'itech-content-publisher' );
+		}
+		$response = wp_safe_remote_post( $url, array(
+			'timeout' => 6, 'redirection' => 0, 'sslverify' => true, 'limit_response_size' => 32768,
+			'headers' => array( 'Authorization' => 'Basic ' . base64_encode( $username . ':' . $password ),
+				'Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream' ),
+			'body' => wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize',
+				'params' => array( 'protocolVersion' => '2025-11-25', 'capabilities' => new stdClass(),
+					'clientInfo' => array( 'name' => 'iTech Connection Doctor', 'version' => '0.3.2' ) ) ) ),
+		) );
+		if ( is_wp_error( $response ) ) {
+			return __( 'Live test inconclusive: the server could not reach its own MCP endpoint. Test externally in your client.', 'itech-content-publisher' );
+		}
+		$status = wp_remote_retrieve_response_code( $response );
+		$body = wp_remote_retrieve_body( $response );
+		$data = json_decode( $body, true );
+		if ( ! is_array( $data ) && preg_match( '/^data:\s*(.+)$/m', $body, $matches ) ) { $data = json_decode( $matches[1], true ); }
+		if ( 200 === (int) $status && is_array( $data ) && ! empty( $data['result']['protocolVersion'] ) ) {
+			return __( 'Live MCP initialize succeeded over authenticated HTTPS.', 'itech-content-publisher' );
+		}
+		/* translators: %d is the HTTP response status code. */
+		return sprintf( __( 'Live test did not initialize MCP (HTTP %d). Check the adapter, authorization headers and host restrictions.', 'itech-content-publisher' ), (int) $status );
+	}
+	private static function client_config( $details, $include_password ) {
+		return wp_json_encode( array( 'mcpServers' => array( 'itech-wordpress' => array(
+			'command' => 'npx', 'args' => array( '-y', '@automattic/mcp-wordpress-remote@latest' ),
+			'env' => array( 'WP_API_URL' => $details['mcp_url'], 'WP_API_USERNAME' => $details['username'],
+				'WP_API_PASSWORD' => $include_password ? $details['application_password'] : 'YOUR_APPLICATION_PASSWORD' ),
+		) ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 	}
 	public static function revoke( $user_id, $uuid ) {
 		if ( ! self::authorized() || ! self::eligible( get_userdata( $user_id ) ) || ! current_user_can( 'edit_user', $user_id ) || ! wp_is_uuid( $uuid ) ) {
@@ -104,6 +144,7 @@ final class ITech_CP_Setup {
 		}
 		echo '</select></p><p>' . esc_html__( 'Setup details are sent to the WordPress Administration Email Address:', 'itech-content-publisher' ) . ' <strong>' . esc_html( get_option( 'admin_email' ) ) . '</strong></p>';
 		echo '<p><label><input type="checkbox" name="email_secrets" value="1"> ' . esc_html__( 'Also include new passwords in email (not recommended: mail systems and logs may retain them).', 'itech-content-publisher' ) . '</label></p>';
+		echo '<p><label><input type="checkbox" name="test_connection" value="1" checked> ' . esc_html__( 'Test the MCP endpoint over same-origin HTTPS after setup (optional).', 'itech-content-publisher' ) . '</label></p>';
 		submit_button( __( 'Create secure connection', 'itech-content-publisher' ), 'primary', 'submit', false );
 		echo '</form><h3>' . esc_html__( 'Active Application Passwords', 'itech-content-publisher' ) . '</h3>';
 		foreach ( $users as $user ) {
@@ -145,7 +186,9 @@ final class ITech_CP_Setup {
 			}
 		}
 		$message .= '<p>' . esc_html( $result['mail_sent'] ? __( 'Setup email accepted by WordPress mail transport.', 'itech-content-publisher' ) : __( 'Email sending failed. Copy these details before leaving; check your SMTP configuration.', 'itech-content-publisher' ) ) . '</p>';
-		$message .= '<p>' . esc_html__( 'Local password verification passed. Live MCP connectivity still needs to be tested in your client.', 'itech-content-publisher' ) . '</p>';
+		$test = isset( $_POST['test_connection'] ) && is_string( $_POST['test_connection'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['test_connection'] ) );
+		$status = $test ? self::test_connection( $result['username'], $result['application_password'] ) : __( 'Live test skipped. Test externally in your MCP client.', 'itech-content-publisher' );
+		$message .= '<p>' . esc_html( $status ) . '</p><h2>' . esc_html__( 'Desktop MCP client configuration (private; Node.js required)', 'itech-content-publisher' ) . '</h2><pre>' . esc_html( self::client_config( $result, true ) ) . '</pre>';
 		$message .= '<p><a href="' . esc_url( $result['studio_url'] ) . '">' . esc_html__( 'Return to Content Studio and choose permissions', 'itech-content-publisher' ) . '</a></p>';
 		wp_die( wp_kses_post( $message ), esc_html__( 'iTech Connection Manager', 'itech-content-publisher' ), array( 'response' => 200 ) );
 	}
