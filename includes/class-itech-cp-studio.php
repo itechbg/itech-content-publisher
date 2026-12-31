@@ -4,7 +4,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class ITech_CP_Studio {
 	const DEFAULT_TOOLS = array( 'save-draft', 'submit-review', 'search-public' );
-	const ALL_TOOLS = array( 'save-draft', 'submit-review', 'search-public', 'list-drafts', 'get-draft', 'rollback-draft', 'list-media', 'media-alt', 'list-terms', 'quality-check', 'internal-links', 'editorial-calendar', 'site-context', 'connection-doctor', 'search-console', 'analytics-report', 'upload-image', 'set-featured-image', 'revision-history', 'restore-revision', 'content-inventory', 'seo-preview', 'content-gap', 'link-audit', 'site-taxonomy' );
+	const ALL_TOOLS = array( 'save-draft', 'submit-review', 'search-public', 'list-drafts', 'get-draft', 'rollback-draft', 'list-media', 'media-alt', 'list-terms', 'quality-check', 'internal-links', 'editorial-calendar', 'site-context', 'connection-doctor', 'search-console', 'analytics-report', 'upload-image', 'set-featured-image', 'revision-history', 'restore-revision', 'content-inventory', 'seo-preview', 'content-gap', 'link-audit', 'site-taxonomy', 'woo-products', 'woo-product-seo', 'woo-seo-audit', 'woo-categories', 'woo-seo-duplicates', 'woo-seo-propose', 'woo-seo-status', 'woo-seo-withdraw' );
 
 	public static function permitted( $name ) {
 		if ( ! ITech_CP_Publisher::allowed() || ! in_array( $name, self::ALL_TOOLS, true ) ) {
@@ -25,7 +25,7 @@ final class ITech_CP_Studio {
 		if ( true !== $quota ) {
 			return self::error( __( 'Rate limit exceeded or quota unavailable; retry later.', 'itech-content-publisher' ), false === $quota ? 429 : 503 );
 		}
-		$write = in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision' ), true );
+		$write = in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision', 'woo-seo-propose', 'woo-seo-withdraw' ), true );
 		$result = $write ? ITech_CP_Storage::lock( static function () use ( $callback, $input ) { return call_user_func( $callback, $input ); } ) : call_user_func( $callback, $input );
 		$event = array( 'time' => gmdate( 'c' ), 'user' => get_current_user_id(), 'tool' => $name, 'status' => is_wp_error( $result ) ? 'error' : 'ok' );
 		if ( is_array( $input ) && isset( $input['id'] ) ) {
@@ -55,7 +55,7 @@ final class ITech_CP_Studio {
 			'categories' => array_map( 'intval', wp_get_post_categories( $id ) ),
 			'tags' => array_map( 'intval', wp_get_post_tags( $id, array( 'fields' => 'ids' ) ) ),
 			'featured_media' => (int) get_post_thumbnail_id( $id ) );
-		foreach ( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'canonical', 'planned_date' ) as $key ) {
+		foreach ( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'canonical', 'planned_date' ) as $key ) {
 			$data[ $key ] = (string) get_post_meta( $id, '_itech_cp_' . $key, true );
 		}
 		return $data;
@@ -110,7 +110,7 @@ final class ITech_CP_Studio {
 			'connection-doctor' => self::spec( __( 'Connection doctor', 'itech-content-publisher' ), __( 'Read safe connection diagnostics without revealing credentials.', 'itech-content-publisher' ), 'doctor', $page ),
 			'search-console' => self::spec( __( 'Search Console report', 'itech-content-publisher' ), __( 'Read configured property’s recent top pages and search terms.', 'itech-content-publisher' ), 'gsc', $page ),
 			'analytics-report' => self::spec( __( 'GA4 report', 'itech-content-publisher' ), __( 'Read configured property’s recent page traffic.', 'itech-content-publisher' ), 'ga4', $page ),
-		) + ITech_CP_Editorial::definitions();
+		) + ITech_CP_Editorial::definitions() + ITech_CP_Woo::definitions();
 	}
 	public static function list_drafts( $input ) {
 		return self::post_list( $input, array( 'draft' ) );
@@ -295,6 +295,7 @@ final class ITech_CP_Studio {
 			echo '</form>';
 		}
 		self::editorial_queue();
+		if ( ITech_CP_Woo::available() ) { echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=itech-cp-woo-review' ) ) . '">' . esc_html__( 'Review WooCommerce SEO proposals', 'itech-content-publisher' ) . '</a> ' . esc_html__( 'Enable WooCommerce tools individually in the permissions below.', 'itech-content-publisher' ) . '</p>'; }
 		// Read-only preview: no persisted changes until an administrator saves the form.
 		$preview = isset( $_GET['brand_preview'] ) && is_string( $_GET['brand_preview'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['brand_preview'] ) ) && check_admin_referer( 'itech_cp_brand_preview' );
 		$brand = $preview ? self::generate_brand() : (string) get_option( 'itech_cp_brand', '' );

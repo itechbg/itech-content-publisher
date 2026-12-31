@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -15,6 +15,8 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/class-itech-cp-storage.php';
 require_once __DIR__ . '/includes/class-itech-cp-editorial.php';
 require_once __DIR__ . '/includes/class-itech-cp-seo.php';
+require_once __DIR__ . '/includes/class-itech-cp-seo-fields.php';
+require_once __DIR__ . '/includes/class-itech-cp-woo.php';
 require_once __DIR__ . '/includes/class-itech-cp-studio.php';
 require_once __DIR__ . '/includes/class-itech-cp-connections.php';
 require_once __DIR__ . '/includes/class-itech-cp-setup.php';
@@ -110,6 +112,8 @@ final class ITech_CP_Publisher {
 			'focus_keyword' => array( 'type' => 'string', 'maxLength' => 150 ),
 			'og_title' => array( 'type' => 'string', 'maxLength' => 200 ),
 			'og_description' => array( 'type' => 'string', 'maxLength' => 500 ),
+			'twitter_title' => array( 'type' => 'string', 'maxLength' => 200 ),
+			'twitter_description' => array( 'type' => 'string', 'maxLength' => 500 ),
 			'canonical' => array( 'type' => 'string', 'maxLength' => 500 ),
 			'planned_date' => array( 'type' => 'string', 'maxLength' => 10 ),
 		);
@@ -140,7 +144,7 @@ final class ITech_CP_Publisher {
 			$callback = $definition['execute_callback'];
 			$definition['execute_callback'] = static function ( $input ) use ( $name, $callback ) { return ITech_CP_Studio::execute( $name, $callback, $input ); };
 			$definition['meta'] = $meta;
-			$definition['meta']['annotations'] = array( 'readonly' => ! in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision' ), true ) );
+			$definition['meta']['annotations'] = array( 'readonly' => ! in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision', 'woo-seo-propose', 'woo-seo-withdraw' ), true ) );
 			wp_register_ability( 'itech-content/' . $name, $definition );
 		}
 	}
@@ -215,7 +219,7 @@ final class ITech_CP_Publisher {
 			return $result;
 		}
 		update_post_meta( $result, self::MARKER, 1 );
-		foreach ( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'canonical', 'planned_date' ) as $key ) {
+		foreach ( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'canonical', 'planned_date' ) as $key ) {
 			if ( isset( $input[ $key ] ) ) {
 				update_post_meta( $result, '_itech_cp_' . $key, wp_slash( sanitize_text_field( $input[ $key ] ) ) );
 			}
@@ -259,7 +263,7 @@ final class ITech_CP_Publisher {
 		echo '<p>' . esc_html__( 'Confirm SEO suggestions before publishing. Only a separate editor can apply them to the active SEO plugin.', 'itech-content-publisher' ) . '</p>';
 		echo '<p><strong>' . esc_html__( 'SEO title', 'itech-content-publisher' ) . '</strong><br>' . esc_html( get_post_meta( $post->ID, '_itech_cp_seo_title', true ) ) . '</p>';
 		echo '<p><strong>' . esc_html__( 'SEO description', 'itech-content-publisher' ) . '</strong><br>' . esc_html( get_post_meta( $post->ID, '_itech_cp_seo_description', true ) ) . '</p>';
-		foreach ( array( 'focus_keyword', 'og_title', 'og_description', 'canonical', 'planned_date' ) as $field ) {
+		foreach ( array( 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'canonical', 'planned_date' ) as $field ) {
 			$value = get_post_meta( $post->ID, '_itech_cp_' . $field, true );
 			if ( $value ) { echo '<p><strong>' . esc_html( $field ) . '</strong>: ' . esc_html( $value ) . '</p>'; }
 		}
@@ -308,3 +312,6 @@ add_action( 'admin_post_itech_cp_audit_export', array( 'ITech_CP_Editorial', 'ex
 add_action( 'admin_post_itech_cp_preset', array( 'ITech_CP_Editorial', 'save_preset' ) );
 add_filter( 'wp_authenticate_user', array( 'ITech_CP_Editorial', 'xmlrpc_user' ) );
 add_action( 'wp_authenticate_application_password_errors', array( 'ITech_CP_Editorial', 'xmlrpc_app_password' ), 10, 2 );
+
+add_action( 'admin_menu', array( 'ITech_CP_Woo', 'menu' ) );
+add_action( 'admin_post_itech_cp_woo_review', array( 'ITech_CP_Woo', 'handle' ) );

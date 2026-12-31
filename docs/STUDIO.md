@@ -1,4 +1,4 @@
-# Content Studio 1.0.0
+# Content Studio 1.1.0
 Access: Tools → iTech Content Studio, administrator only. Per-agent tool permissions retain the legacy three defaults (save-draft, submit-review, search-public). All other tools are opt-in. The editorial preset enables 23 non-Google abilities, with no publishing permission. Disable individual permissions to revoke tool use immediately.
 
 ## Abilities
@@ -18,7 +18,7 @@ Rollback restores the latest unchanged draft edit within 72 hours; history retai
 
 Media upload decodes/re-encodes JPEG/PNG/WebP, 4 MiB maximum (or site limit) / 16 megapixels; requires upload capability and explicit permission, no remote fetching. Featured image must be owned; no delete API. Link audit checks local URL resolution heuristically; no network crawling. Quality checks are signals, not factual accuracy, plagiarism or ranking verification. Content-gap is bounded keyword coverage, not market research.
 
-SEO preview presents proposals. On a pending draft a separate editor reviews current values and applies SEO title and description through exactly one active provider (Yoast 29+, Rank Math, AIOSEO 4.9.8+). Focus keyword, Open Graph, canonical are manual suggestions. Provider API writes may be partial; verify actual frontend metadata. Previous SEO values are recorded for editor reference; no universal automatic provider rollback.
+SEO preview presents proposals. On a pending draft a separate editor reviews current values and applies SEO title and description through exactly one active provider (Yoast 29+, Rank Math, AIOSEO 4.9.8+). Yoast and Rank Math now also support approved focus keyword, Open Graph and X/Twitter titles and descriptions; canonical remains manual. See [WooCommerce SEO](WOOCOMMERCE.md). Provider API writes may be partial; verify actual frontend metadata. Previous SEO values are recorded for editor reference; no universal automatic provider rollback.
 
 Editorial queue shows recent managed draft/pending/future posts and proposed dates; actual date and publication are under WordPress editor control. Brand Voice generates editable local starter from public content and metadata; not an AI model or a third-party call. Google reports are explicitly optional, read-only and bounded.
 

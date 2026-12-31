@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,14 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 1.1.0 =
+* Eight opt-in WooCommerce catalog and SEO review tools.
+* Product SEO audit, category descriptions, page-local duplicates and human-approved product proposals.
+* Yoast and Rank Math editor-approved focus keyword and social metadata for articles and products.
+* AIOSEO article title/description retained; no AIOSEO product writes.
+* WooCommerce integration and rendered frontend regression tests.
+
 
 = 1.0.0 =
 * Direct OAuth connection wizard, editorial permissions preset, and local diagnostics.

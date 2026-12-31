@@ -94,7 +94,7 @@ PRIMARY KEY  (id)
 	public static function server( $adapter ) {
 		// A separate server exposes only this plugin's abilities, not third-party tools.
 		$tools = array_map( static function ( $name ) { return 'itech-content/' . $name; }, ITech_CP_Studio::ALL_TOOLS );
-		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '1.0.0',
+		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '1.1.0',
 			array( \WP\MCP\Transport\HttpTransport::class ), \WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class, null, $tools, array(), array() );
 	}
 	public static function metadata( $kind ) {

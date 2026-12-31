@@ -27,7 +27,12 @@ final class ITech_CP_SEO {
 	}
 	public static function suggestions( $id ) {
 		$data = array();
-		foreach ( array( 'seo_title' => 'title', 'seo_description' => 'description' ) as $meta => $field ) {
+		$map = array( 'seo_title' => 'title', 'seo_description' => 'description' );
+		$providers = self::providers();
+		if ( 1 === count( $providers ) && ITech_CP_SEO_Fields::supported( $providers[0] ) ) {
+			$map += array( 'focus_keyword' => 'focus_keyword', 'og_title' => 'og_title', 'og_description' => 'og_description', 'twitter_title' => 'twitter_title', 'twitter_description' => 'twitter_description' );
+		}
+		foreach ( $map as $meta => $field ) {
 			// Empty suggestions never erase an existing SEO value.
 			$value = sanitize_text_field( get_post_meta( $id, '_itech_cp_' . $meta, true ) );
 			if ( '' !== $value ) {
@@ -42,9 +47,7 @@ final class ITech_CP_SEO {
 	public static function current( $id ) {
 		$providers = self::providers();
 		if ( count( $providers ) !== 1 || ! self::can_review( $id ) ) { return array(); }
-		if ( 'rankmath' === $providers[0] ) {
-			return array( 'title' => get_post_meta( $id, 'rank_math_title', true ), 'description' => get_post_meta( $id, 'rank_math_description', true ) );
-		}
+		if ( ITech_CP_SEO_Fields::supported( $providers[0] ) ) { return ITech_CP_SEO_Fields::read( $id, $providers[0] ); }
 		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $id );
 		$request->set_param( 'context', 'edit' );
 		$response = rest_do_request( $request );
@@ -66,57 +69,26 @@ final class ITech_CP_SEO {
 		}
 		$provider = $providers[0];
 		$before = self::current( $id );
-		if ( 'rankmath' === $provider ) {
-			if ( ! is_callable( array( '\RankMath\Helper', 'has_cap' ) ) || ! \RankMath\Helper::has_cap( 'onpage_general' ) ) {
-				return self::failure( __( 'Rank Math on-page permission is required.', 'itech-content-publisher' ) );
-			}
-			$keys = array( 'title' => 'rank_math_title', 'description' => 'rank_math_description' );
-			foreach ( $data as $field => $value ) {
-				update_post_meta( $id, $keys[ $field ], wp_slash( $value ) );
-				if ( get_post_meta( $id, $keys[ $field ], true ) !== $value ) {
-					foreach ( $data as $restore => $unused ) { if ( array_key_exists( $restore, $before ) ) { update_post_meta( $id, $keys[ $restore ], wp_slash( $before[ $restore ] ) ); } }
-					return self::failure( __( 'Rank Math did not save all values. Previous values were restored where possible; verify the SEO panel.', 'itech-content-publisher' ) );
-				}
-			}
-		} else {
-			if ( 'yoast' === $provider ) {
-				if ( version_compare( WPSEO_VERSION, '29.0', '<' ) ) {
-					return self::failure( __( 'Yoast SEO 29.0 or later is required for REST metadata updates.', 'itech-content-publisher' ) );
-				}
-				$keys = array( 'title' => '_yoast_wpseo_title', 'description' => '_yoast_wpseo_metadesc' );
-				$payload = array( 'meta' => array() );
-				foreach ( $data as $field => $value ) {
-					$payload['meta'][ $keys[ $field ] ] = $value;
-				}
-			} else {
-				if ( ! current_user_can( 'aioseo_page_general_settings' ) ) {
-					return self::failure( __( 'AIOSEO general page permission is required.', 'itech-content-publisher' ) );
-				}
-				$payload = array( 'aioseo_meta_data' => $data );
-			}
-			// Use the registered core REST route, not a network request or direct SQL.
+		if ( ITech_CP_SEO_Fields::supported( $provider ) ) {
+			$result = ITech_CP_SEO_Fields::apply( $id, $provider, $data );
+			if ( is_wp_error( $result ) ) { return $result; }
+		} elseif ( 'aioseo' === $provider ) {
+			if ( ! current_user_can( 'aioseo_page_general_settings' ) ) { return self::failure( __( 'AIOSEO general page permission is required.', 'itech-content-publisher' ) ); }
 			$route = '/wp/v2/posts/' . $id;
 			$request = new WP_REST_Request( 'POST', $route );
 			$request->set_header( 'Content-Type', 'application/json' );
-			$request->set_body( wp_json_encode( array_merge( array( 'context' => 'edit' ), $payload ) ) );
+			$request->set_body( wp_json_encode( array( 'context' => 'edit', 'aioseo_meta_data' => $data ) ) );
 			$response = rest_do_request( $request );
-			if ( $response->is_error() ) {
-				return self::failure( __( 'SEO provider rejected the update. Check its permissions and configuration.', 'itech-content-publisher' ) );
-			}
+			if ( $response->is_error() ) { return self::failure( __( 'SEO provider rejected the update. Check its permissions and configuration.', 'itech-content-publisher' ) ); }
 			$read = new WP_REST_Request( 'GET', $route );
 			$read->set_param( 'context', 'edit' );
 			$verified = rest_do_request( $read );
 			$result = $verified->get_data();
-			if ( $verified->is_error() ) {
-				return self::failure( __( 'Unable to verify saved SEO metadata.', 'itech-content-publisher' ) );
-			}
+			if ( $verified->is_error() ) { return self::failure( __( 'Unable to verify saved SEO metadata.', 'itech-content-publisher' ) ); }
 			foreach ( $data as $field => $value ) {
-				$stored = 'yoast' === $provider ? ( $result['meta'][ $keys[ $field ] ] ?? null ) : ( $result['aioseo_meta_data'][ $field ] ?? null );
-				if ( $stored !== $value ) {
-					return self::failure( __( 'SEO metadata could not be verified. Check the provider editor.', 'itech-content-publisher' ) );
-				}
+				if ( ( $result['aioseo_meta_data'][ $field ] ?? null ) !== $value ) { return self::failure( __( 'SEO metadata could not be verified. Check the provider editor.', 'itech-content-publisher' ) ); }
 			}
-		}
+		} else { return self::failure( __( 'SEO provider API is unavailable.', 'itech-content-publisher' ) ); }
 		update_post_meta( $id, '_itech_cp_seo_review', array( 'provider' => $provider, 'user_id' => get_current_user_id(), 'time' => gmdate( 'c' ), 'fields' => array_keys( $data ), 'previous' => $before ) );
 		ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-review', 'status' => 'ok', 'post' => $id ) );
 		return true;

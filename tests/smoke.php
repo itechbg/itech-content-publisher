@@ -89,7 +89,7 @@ wp_set_current_user( $admin_id );
 icp_expect( true === ITech_CP_Setup::revoke( $agent_id, $items[0]['uuid'] ) && 1 === count( WP_Application_Passwords::get_user_application_passwords( $agent_id ) ), 'revoke only selected credential' );
 remove_filter( 'pre_wp_mail', $mail_capture, 10 );
 remove_filter( 'wp_is_application_passwords_available', '__return_true' );
-$input = array( 'title' => 'Техническо ръководство', 'slug' => 'icp-test', 'content' => '<p>Тест <strong>WordPress</strong></p><script>alert(1)</script>', 'seo_title' => 'SEO заглавие', 'seo_description' => 'Описание' );
+$input = array( 'title' => 'Техническо ръководство', 'slug' => 'icp-test', 'content' => '<p>Тест <strong>WordPress</strong></p><script>alert(1)</script>', 'seo_title' => 'SEO заглавие', 'seo_description' => 'Описание', 'focus_keyword' => 'WordPress', 'og_title' => 'Editorial sharing title', 'og_description' => 'Editorial sharing description', 'twitter_title' => 'Editorial X title', 'twitter_description' => 'Editorial X description' );
 wp_set_current_user( 0 );
 icp_expect( is_wp_error( icp_run( 'save-draft', $input ) ), 'anonymous ability denied' );
 icp_expect( icp_rest( 'save-draft', $input )->get_status() >= 400, 'anonymous REST denied' );
@@ -130,6 +130,10 @@ if ( $providers ) {
 	$applied = ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) );
 	icp_expect( true === $applied, 'SEO provider application: ' . ( is_wp_error( $applied ) ? $applied->get_error_message() : '' ) );
 	icp_expect( get_post_meta( $id, '_itech_cp_seo_review', true )['provider'] === $providers[0], 'SEO provider audited' );
+	if ( ITech_CP_SEO_Fields::supported( $providers[0] ) ) {
+		$meta = ITech_CP_SEO_Fields::read( $id, $providers[0] );
+		icp_expect( 'WordPress' === $meta['focus_keyword'] && 'Editorial sharing title' === $meta['og_title'] && 'Editorial X description' === $meta['twitter_description'], 'article advanced provider metadata saved' );
+	}
 } else {
 	icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) ) ), 'no provider fails safely' );
 }

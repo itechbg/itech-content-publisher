@@ -1,4 +1,4 @@
-# 1.0.0 acceptance gate
+# 1.1.0 acceptance gate
 This candidate retains the existing PHP integration tests and both HTTP MCP tests, and adds revision conflict, revision history, revoked secret email, atomic quota, unsafe image rejection and native REST bypass checks. GitHub Actions runs the WordPress/provider matrix and Plugin Check. Do not treat successful checks of 0.4.0 as verification of 1.0.0.
 
 Run python3 scripts/build.py; PHP lint all PHP files; run GitHub Actions on a disposable WordPress site. See .github/workflows/checks.yml. Publish no test articles on production.
@@ -12,3 +12,5 @@ Run python3 scripts/build.py; PHP lint all PHP files; run GitHub Actions on a di
 | 5 | Supported WordPress/PHP matrix, official MCP Adapter, Yoast, Rank Math, AIOSEO; optionally Google live read-only | Verified frontend SEO; no plugin errors; Google read-only reports if configured |
 
 Record site/environment, versions, test ID, result, date and remediation. Real ChatGPT compatibility and production deployment must be separately confirmed. Do not publish externally until these five cycles are accepted.
+
+New WooCommerce tests cover hidden/private/password products, proposal isolation, permission opt-in, stale revisions, rejection/withdrawal, approved metadata, commercial fields unchanged, and public title/description output on Yoast and Rank Math. AIOSEO product proposal is denied; its existing article support is regression-tested.

@@ -1,4 +1,4 @@
-# Setup 1.0.0 — direct ChatGPT connection
+# Setup 1.1.0 — direct ChatGPT connection
 
 ## Requirements and upgrade
 - Backup database and plugin, use a staging site first.
@@ -37,3 +37,6 @@ Not necessary for ChatGPT connection. Enable the individual Search Console or An
 - Results are limited to 25 rows for a recent fixed date window. Live Google validation is pending.
 
 Legacy external OAuth introspection (optional) remains configurable through ITECH_CP_OAUTH_ISSUER, ITECH_CP_OAUTH_INTROSPECTION, ITECH_CP_OAUTH_CLIENT_ID, ITECH_CP_OAUTH_CLIENT_SECRET, ITECH_CP_OAUTH_SUBJECT, ITECH_CP_OAUTH_USER_ID, ITECH_CP_OAUTH_AUDIENCE. Not needed for the local server.
+
+## WooCommerce
+Enable individual WooCommerce permissions only when needed. See [WooCommerce SEO](WOOCOMMERCE.md). The editorial preset does not turn them on.

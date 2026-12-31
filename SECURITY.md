@@ -1,4 +1,4 @@
-# Security policy — 1.0.0 candidate
+# Security policy — 1.1.0 candidate
 Report suspected vulnerabilities privately to the maintainer via https://itech.bg/; do not publish credentials or exploit traces.
 
 - Direct OAuth server is opt-in, single-client, fixed redirect, S256 PKCE, admin consent; scopes and audience validated. Access and refresh token hashes, not plaintext, in a plugin-owned row; compare-and-swap updates prevent concurrent redemption. Disable/reset revokes the grant. HTTPS required outside explicit local test environment. This is an OAuth 2.1-profile implementation, not a certified general OAuth server. Live client interoperability remains an acceptance gate.
@@ -8,3 +8,5 @@ Report suspected vulnerabilities privately to the maintainer via https://itech.b
 - Optional Google requests use fixed HTTPS endpoints, no redirects and read-only credentials; configuration secrets stay in wp-config.php. Optional external OAuth AS is trusted operator configuration.
 - No automatic publication, arbitrary URL fetching, shell/SQL MCP tool, global SEO changes, deletion or customer/order access. SEO editor changes to separate provider APIs are not fully transactional; verify and back up.
 - Before uninstall or disabling the plugin revoke the OAuth grant and native Application Passwords, then reassign/remove dedicated users if appropriate. Deactivation alone is not credential revocation; keep managed content and settings on upgrade. Retain backups and never treat revision history as a backup.
+
+WooCommerce reads only publicly published non-hidden products. The agent has no product editing capabilities; proposals are stored separately and require explicit shop-editor review and revision validation. No commercial field writes.

@@ -21,12 +21,15 @@ jobs:
           - wp: '7.1.3'
             php: '8.3'
             seo: 'wordpress-seo'
+            woo: 'yes'
           - wp: '7.1.4'
             php: '8.2'
             seo: 'seo-by-rank-math'
+            woo: 'yes'
           - wp: '7.1.5'
             php: '8.3'
             seo: 'all-in-one-seo-pack'
+            woo: 'yes'
           - wp: '7.2'
             php: '8.3'
             seo: ''
@@ -52,6 +55,7 @@ jobs:
         env:
           WP_VERSION: ${{ matrix.wp }}
           SEO_PLUGIN: ${{ matrix.seo }}
+          WOO_PLUGIN: ${{ matrix.woo }}
         run: |
           set -eux
           site="$RUNNER_TEMP/wordpress"
@@ -61,10 +65,12 @@ jobs:
           wp core install --path="$site" --url="http://localhost:8085" --title=Tests --admin_user=admin --admin_password='integration-only-Password-123!' --admin_email=admin@example.test --skip-email
           wp plugin install "$(python3 scripts/build.py)" --activate --path="$site"
           wp plugin install mcp-adapter --activate --path="$site"
+          if [ "$WOO_PLUGIN" = "yes" ]; then wp plugin install woocommerce --activate --path="$site"; fi
           if [ -n "$SEO_PLUGIN" ]; then wp plugin install "$SEO_PLUGIN" --activate --path="$site"; fi
           wp plugin list --path="$site"
           wp config set WP_ENVIRONMENT_TYPE local --path="$site"
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path="$site"
+          if [ "$WOO_PLUGIN" = "yes" ]; then wp eval-file "$GITHUB_WORKSPACE/tests/woo.php" --path="$site"; fi
           wp rewrite structure '/%postname%/' --path="$site"
           wp eval-file "$GITHUB_WORKSPACE/tests/oauth.php" --path="$site"
       - name: Authenticated MCP HTTP smoke
@@ -80,6 +86,10 @@ jobs:
           python3 tests/mcp-http.py
           export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
           python3 tests/oauth-http.py
+          if wp option get itech_cp_woo_test_product --path="$site" >/dev/null 2>&1; then
+            export ICP_WOO_TEST_URL="$(wp eval 'echo get_permalink((int) get_option("itech_cp_woo_test_product"));' --path="$site")"
+            python3 tests/woo-http.py
+          fi
           wp user application-password delete icp-agent --all --path="$site"
           wp post list --name=itech-mcp-smoke --post_status=draft --field=ID --path="$site" | grep -Eq '^[0-9]+$'
 
