@@ -126,6 +126,18 @@ icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::f
 wp_set_current_user( 1 );
 icp_expect( ITech_CP_SEO::can_review( $id ), 'editor may review SEO' );
 $providers = ITech_CP_SEO::providers();
+// Disposable CI only: providers may register capabilities on an admin-page
+// lifecycle rather than WP-CLI. Verify rejection first, then explicitly grant
+// the test editor the provider capability required by the production adapter.
+if ( array( 'yoast' ) === $providers && ! current_user_can( 'wpseo_edit_advanced_metadata' ) ) {
+	icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) ) ), 'Yoast missing capability fails closed' );
+	wp_get_current_user()->add_cap( 'wpseo_edit_advanced_metadata' );
+}
+if ( array( 'aioseo' ) === $providers ) {
+	foreach ( array( 'aioseo_page_general_settings', 'aioseo_page_social_settings' ) as $cap ) {
+		if ( ! current_user_can( $cap ) ) { wp_get_current_user()->add_cap( $cap ); }
+	}
+}
 if ( $providers ) {
 	icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, str_repeat( '0', 64 ) ) ) && 'pending' === get_post_status( $id ), 'stale combined approval rejected' );
 	icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, str_repeat( '0', 64 ) ) ), 'stale review rejected' );

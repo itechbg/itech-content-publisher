@@ -97,13 +97,10 @@ jobs:
           site="$RUNNER_TEMP/wordpress"
           wp rewrite structure '/%postname%/' --path="$site"
           export ICP_TEST_PASSWORD="$(wp user application-password create icp-agent ci-mcp --porcelain --path="$site")"
-          wp server --host=127.0.0.1 --port=8085 --path="$site" >"$RUNNER_TEMP/wp-http.log" 2>&1 &
+          PHP_CLI_SERVER_WORKERS=4 wp server --host=127.0.0.1 --port=8085 --path="$site" >"$RUNNER_TEMP/wp-http.log" 2>&1 &
           server=$!
           trap 'result=$?; if [ "$result" -ne 0 ]; then tail -n 100 "$RUNNER_TEMP/wp-http.log"; fi; kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8085/ >/dev/null && break; sleep 1; done
-          python3 tests/mcp-http.py
-          export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
-          python3 tests/oauth-http.py
           if wp option get itech_cp_article_test_post --path="$site" >/dev/null 2>&1; then
             export ICP_ARTICLE_TEST_URL="$(wp eval 'echo get_permalink((int) get_option("itech_cp_article_test_post"));' --path="$site")"
             python3 tests/article-seo-http.py
@@ -112,6 +109,9 @@ jobs:
             export ICP_WOO_TEST_URL="$(wp eval 'echo get_permalink((int) get_option("itech_cp_woo_test_product"));' --path="$site")"
             python3 tests/woo-http.py
           fi
+          python3 tests/mcp-http.py
+          export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
+          python3 tests/oauth-http.py
           wp user application-password delete icp-agent --all --path="$site"
           wp post list --name=itech-mcp-smoke --post_status=draft --field=ID --path="$site" | grep -Eq '^[0-9]+$'
 

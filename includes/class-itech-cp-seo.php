@@ -52,7 +52,22 @@ final class ITech_CP_SEO {
 		if ( ! is_array( $raw ) ) { return array(); }
 		// Newer AIOSEO exposes scalar focus_keyword. Older versions may only offer
 		// a structured keyphrases object: never overwrite it or additional keywords.
-		return array_intersect_key( $data, array_filter( $raw, static function ( $v ) { return is_string( $v ) || null === $v; } ) );
+		$allowed = array_filter( $raw, static function ( $v ) { return is_string( $v ) || null === $v; } );
+		// On a new article AIOSEO can return an empty object until the first write.
+		// Its published REST contract always supports title/description. Current
+		// versions also expose their own scalar field type map; never infer a
+		// structured field or mutate the model directly.
+		$allowed += array( 'title' => '', 'description' => '' );
+		$class = '\AIOSEO\Plugin\Common\Models\Post';
+		if ( is_callable( array( $class, 'getFieldTypes' ) ) ) {
+			$types = $class::getFieldTypes();
+			if ( is_array( $types ) ) {
+				foreach ( $types as $field => $type ) {
+					if ( 'string' === $type && ! array_key_exists( $field, $raw ) ) { $allowed[ $field ] = ''; }
+				}
+			}
+		}
+		return array_intersect_key( $data, $allowed );
 	}
 	public static function unsupported( $id ) {
 		return array_diff_key( self::requested( $id ), self::suggestions( $id ) );
