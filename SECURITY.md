@@ -1,4 +1,4 @@
-# Security policy — 1.1.0 candidate
+# Security policy — 1.1.1 candidate
 Report suspected vulnerabilities privately to the maintainer via https://itech.bg/; do not publish credentials or exploit traces.
 
 - Direct OAuth server is opt-in, single-client, fixed redirect, S256 PKCE, admin consent; scopes and audience validated. Access and refresh token hashes, not plaintext, in a plugin-owned row; compare-and-swap updates prevent concurrent redemption. Disable/reset revokes the grant. HTTPS required outside explicit local test environment. This is an OAuth 2.1-profile implementation, not a certified general OAuth server. Live client interoperability remains an acceptance gate.

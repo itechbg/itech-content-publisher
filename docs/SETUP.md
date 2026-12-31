@@ -1,4 +1,4 @@
-# Setup 1.1.0 — direct ChatGPT connection
+# Setup 1.1.1 — direct ChatGPT connection
 
 ## Requirements and upgrade
 - Backup database and plugin, use a staging site first.
@@ -40,3 +40,6 @@ Legacy external OAuth introspection (optional) remains configurable through ITEC
 
 ## WooCommerce
 Enable individual WooCommerce permissions only when needed. See [WooCommerce SEO](WOOCOMMERCE.md). The editorial preset does not turn them on.
+
+### Consent screen (1.1.1)
+Review the website, dedicated agent, currently granted tools and OAuth scopes before choosing Approve connection or Deny. The screen uses local CSS only and does not change existing grants on upgrade. A newly exchanged approval replaces the previous grant as before.

@@ -1,4 +1,4 @@
-# iTech Content Publisher 1.1.0
+# iTech Content Publisher 1.1.1
 
 **Release candidate for site acceptance tests; do not install on a production site without a backup and staging validation.** GPL-2.0-or-later. WordPress 6.9+ (Abilities API), PHP 7.4+. The supported version matrix for this candidate must pass CI and local acceptance before release.
 

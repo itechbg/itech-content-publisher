@@ -25,6 +25,31 @@ $verifier = str_repeat( 'a', 43 );
 $challenge = rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' );
 $p = array( 'client_id' => $client, 'resource' => $resource, 'redirect_uri' => ITech_CP_OAuth::REDIRECT, 'response_type' => 'code', 'code_challenge_method' => 'S256', 'code_challenge' => $challenge, 'state' => 'test-state', 'scope' => 'itech.content offline_access' );
 $expect( ITech_CP_OAuth::valid_authorization( $row, $p ), 'valid consent request' );
+
+// Render the presentation in a real WP context without changing token state.
+$agent_user = get_userdata( $agent );
+$action = admin_url( 'admin-post.php?action=itech_cp_oauth_authorize' );
+$nonce = 'itech_oauth_consent_' . hash( 'sha256', wp_json_encode( $p ) );
+$grants = array( 'search-public', 'save-draft' );
+$original_agent = $agent;
+$agent = $agent_user;
+ob_start();
+require dirname( __DIR__ ) . '/includes/oauth-consent.php';
+$html = ob_get_clean();
+$agent = $original_agent;
+$doc = new DOMDocument();
+$doc->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET );
+$xpath = new DOMXPath( $doc );
+$expect( 1 === $xpath->query( '//form[@method="post"]' )->length && $action === $xpath->query( '//form' )->item( 0 )->getAttribute( 'action' ), 'consent renders one local POST form' );
+foreach ( $p as $key => $value ) {
+    $field = $xpath->query( '//input[@type="hidden"][@name="' . $key . '"]' );
+    $expect( 1 === $field->length && $value === $field->item( 0 )->getAttribute( 'value' ), 'consent preserves OAuth parameter ' . $key );
+}
+$expect( (bool) wp_verify_nonce( $xpath->query( '//input[@name="_wpnonce"]' )->item( 0 )->getAttribute( 'value' ), $nonce ), 'consent nonce bound to original request' );
+$expect( 2 === $xpath->query( '//button[@name="consent"]' )->length && 1 === $xpath->query( '//button[@value="approve"]' )->length && 1 === $xpath->query( '//button[@value="deny"]' )->length, 'consent has explicit approve and deny' );
+$expect( 0 === $xpath->query( '//script|//iframe|//link|//img' )->length, 'consent has no scripts or remote asset elements' );
+$expect( $row === ITech_CP_OAuth::read(), 'rendering consent does not change OAuth storage' );
+
 $expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'code_challenge_method' => 'plain' ) ) ), 'plain PKCE refused' );
 $expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'scope' => 'itech.content admin' ) ) ), 'scope escalation refused' );
 $expect( ! ITech_CP_OAuth::valid_authorization( $row, array_replace( $p, array( 'resource' => 'https://evil.example' ) ) ), 'wrong audience refused' );

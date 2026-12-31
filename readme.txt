@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,10 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 1.1.1 =
+* Responsive, branded OAuth consent page with account and enabled-tool review.
+* Local-only assets, restrictive consent-page CSP and no changes to existing tokens or grants.
 
 = 1.1.0 =
 * Eight opt-in WooCommerce catalog and SEO review tools.

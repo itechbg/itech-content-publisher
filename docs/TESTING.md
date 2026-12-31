@@ -1,4 +1,4 @@
-# 1.1.0 acceptance gate
+# 1.1.1 acceptance gate
 This candidate retains the existing PHP integration tests and both HTTP MCP tests, and adds revision conflict, revision history, revoked secret email, atomic quota, unsafe image rejection and native REST bypass checks. GitHub Actions runs the WordPress/provider matrix and Plugin Check. Do not treat successful checks of 0.4.0 as verification of 1.0.0.
 
 Run python3 scripts/build.py; PHP lint all PHP files; run GitHub Actions on a disposable WordPress site. See .github/workflows/checks.yml. Publish no test articles on production.

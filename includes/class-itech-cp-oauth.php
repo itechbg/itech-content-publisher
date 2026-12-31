@@ -94,7 +94,7 @@ PRIMARY KEY  (id)
 	public static function server( $adapter ) {
 		// A separate server exposes only this plugin's abilities, not third-party tools.
 		$tools = array_map( static function ( $name ) { return 'itech-content/' . $name; }, ITech_CP_Studio::ALL_TOOLS );
-		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '1.1.0',
+		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '1.1.1',
 			array( \WP\MCP\Transport\HttpTransport::class ), \WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class, null, $tools, array(), array() );
 	}
 	public static function metadata( $kind ) {
@@ -189,10 +189,13 @@ PRIMARY KEY  (id)
 			exit;
 		}
 		$agent = get_userdata( $row['data']['agent'] );
-		echo '<!doctype html><html><head><meta charset="utf-8"><title>iTech OAuth</title></head><body><main><h1>' . esc_html__( 'Connect ChatGPT to this WordPress site', 'itech-content-publisher' ) . '</h1><p>' . esc_html( $agent->user_login ) . ' — ' . esc_html__( 'only tools permitted for this dedicated author; no publishing or administrator access. Approving replaces the previous ChatGPT grant when exchanged.', 'itech-content-publisher' ) . '</p><p>' . esc_html( $p['scope'] ) . '</p><form method="post" action="' . esc_url( $action ) . '">';
-		wp_nonce_field( $nonce );
-		foreach ( $p as $key => $value ) { echo '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( $value ) . '">'; }
-		echo '<button name="consent" value="approve">' . esc_html__( 'Approve connection', 'itech-content-publisher' ) . '</button> <button name="consent" value="deny">' . esc_html__( 'Deny', 'itech-content-publisher' ) . '</button></form></main></body></html>';
+		$selected = get_user_meta( $agent->ID, '_itech_cp_permissions', true );
+		$grants = array_values( array_intersect( ITech_CP_Studio::ALL_TOOLS, is_array( $selected ) ? $selected : ITech_CP_Studio::DEFAULT_TOOLS ) );
+		// This locally rendered consent page has no external assets, scripts or analytics.
+		header( "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Content-Type: text/html; charset=UTF-8' );
+		require __DIR__ . '/oauth-consent.php';
 		exit;
 	}
 	private static function client( $row, $p ) {

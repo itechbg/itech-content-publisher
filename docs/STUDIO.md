@@ -1,4 +1,4 @@
-# Content Studio 1.1.0
+# Content Studio 1.1.1
 Access: Tools → iTech Content Studio, administrator only. Per-agent tool permissions retain the legacy three defaults (save-draft, submit-review, search-public). All other tools are opt-in. The editorial preset enables 23 non-Google abilities, with no publishing permission. Disable individual permissions to revoke tool use immediately.
 
 ## Abilities

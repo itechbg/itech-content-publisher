@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
