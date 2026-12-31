@@ -69,7 +69,10 @@ jobs:
           if [ -n "$SEO_PLUGIN" ]; then
             # Explicit installation and assertion: never let an absent provider pass a named job.
             curl --fail --location --retry 3 --silent --show-error "https://downloads.wordpress.org/plugin/${SEO_PLUGIN}.latest-stable.zip" -o "$RUNNER_TEMP/${SEO_PLUGIN}.zip"
-            wp plugin install "$RUNNER_TEMP/${SEO_PLUGIN}.zip" --activate --path="$site"
+            unzip -tq "$RUNNER_TEMP/${SEO_PLUGIN}.zip"
+            # Disposable CI site; official archive only. Explicit activation is required.
+            unzip -q "$RUNNER_TEMP/${SEO_PLUGIN}.zip" -d "$site/wp-content/plugins/"
+            wp plugin activate "$SEO_PLUGIN" --path="$site"
             wp plugin is-active "$SEO_PLUGIN" --path="$site"
           fi
           wp plugin list --path="$site"
