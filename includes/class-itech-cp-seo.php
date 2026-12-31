@@ -25,35 +25,54 @@ final class ITech_CP_SEO {
 			&& current_user_can( 'publish_posts' ) && current_user_can( 'edit_post', $id )
 			&& ! current_user_can( 'itech_cp_use' );
 	}
-	public static function suggestions( $id ) {
+	/** Article fields only. AIOSEO is mapped through its documented REST interface. */
+	const INPUT_FIELDS = array( 'seo_title' => 'title', 'seo_description' => 'description', 'focus_keyword' => 'focus_keyword', 'og_title' => 'og_title', 'og_description' => 'og_description', 'twitter_title' => 'twitter_title', 'twitter_description' => 'twitter_description' );
+	private static function aioseo_read( $id ) {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $id );
+		$request->set_param( 'context', 'edit' );
+		$response = rest_do_request( $request );
+		$data = $response->get_data();
+		return ! $response->is_error() && is_array( $data['aioseo_meta_data'] ?? null ) ? $data['aioseo_meta_data'] : false;
+	}
+	private static function requested( $id ) {
 		$data = array();
-		$map = array( 'seo_title' => 'title', 'seo_description' => 'description' );
-		$providers = self::providers();
-		if ( 1 === count( $providers ) && ITech_CP_SEO_Fields::supported( $providers[0] ) ) {
-			$map += array( 'focus_keyword' => 'focus_keyword', 'og_title' => 'og_title', 'og_description' => 'og_description', 'twitter_title' => 'twitter_title', 'twitter_description' => 'twitter_description' );
-		}
-		foreach ( $map as $meta => $field ) {
-			// Empty suggestions never erase an existing SEO value.
+		foreach ( self::INPUT_FIELDS as $meta => $field ) {
 			$value = sanitize_text_field( get_post_meta( $id, '_itech_cp_' . $meta, true ) );
-			if ( '' !== $value ) {
-				$data[ $field ] = $value;
-			}
+			if ( '' !== $value ) { $data[ $field ] = $value; }
 		}
 		return $data;
 	}
+	public static function suggestions( $id ) {
+		$providers = self::providers();
+		$data = self::requested( $id );
+		if ( 1 !== count( $providers ) ) { return array(); }
+		if ( ITech_CP_SEO_Fields::supported( $providers[0] ) ) { return $data; }
+		if ( 'aioseo' !== $providers[0] || ! self::can_review( $id ) ) { return array(); }
+		$raw = self::aioseo_read( $id );
+		if ( ! is_array( $raw ) ) { return array(); }
+		// Newer AIOSEO exposes scalar focus_keyword. Older versions may only offer
+		// a structured keyphrases object: never overwrite it or additional keywords.
+		return array_intersect_key( $data, array_filter( $raw, static function ( $v ) { return is_string( $v ) || null === $v; } ) );
+	}
+	public static function unsupported( $id ) {
+		return array_diff_key( self::requested( $id ), self::suggestions( $id ) );
+	}
+	private static function article_fingerprint( $id ) {
+		$post = get_post( $id );
+		if ( ! $post ) { return ''; }
+		$media = get_post_thumbnail_id( $id );
+		return hash( 'sha256', wp_json_encode( array( $post->post_title, $post->post_content, $post->post_excerpt, $post->post_name, $post->post_status, $post->post_password, $post->post_author, $media, get_post_meta( $media, '_wp_attachment_image_alt', true ), wp_get_post_categories( $id ), wp_get_post_tags( $id, array( 'fields' => 'ids' ) ) ) ) );
+	}
 	public static function fingerprint( $id ) {
-		return hash( 'sha256', wp_json_encode( array( $id, self::providers(), self::suggestions( $id ), get_post_modified_time( 'U', true, $id ), self::current( $id ) ) ) );
+		return hash( 'sha256', wp_json_encode( array( $id, self::providers(), self::requested( $id ), self::suggestions( $id ), self::article_fingerprint( $id ), get_post_modified_time( 'U', true, $id ), self::current( $id ) ) ) );
 	}
 	public static function current( $id ) {
 		$providers = self::providers();
 		if ( count( $providers ) !== 1 || ! self::can_review( $id ) ) { return array(); }
 		if ( ITech_CP_SEO_Fields::supported( $providers[0] ) ) { return ITech_CP_SEO_Fields::read( $id, $providers[0] ); }
-		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $id );
-		$request->set_param( 'context', 'edit' );
-		$response = rest_do_request( $request );
-		if ( $response->is_error() ) { return array(); }
-		$data = $response->get_data();
-		return 'yoast' === $providers[0] ? array( 'title' => $data['meta']['_yoast_wpseo_title'] ?? '', 'description' => $data['meta']['_yoast_wpseo_metadesc'] ?? '' ) : array( 'title' => $data['aioseo_meta_data']['title'] ?? '', 'description' => $data['aioseo_meta_data']['description'] ?? '' );
+		if ( 'aioseo' !== $providers[0] ) { return array(); }
+		$data = self::aioseo_read( $id );
+		return is_array( $data ) ? array_intersect_key( $data, array_flip( self::INPUT_FIELDS ) ) : array();
 	}
 	private static function failure( $message ) {
 		return new WP_Error( 'itech_cp_seo_error', $message );
@@ -74,24 +93,47 @@ final class ITech_CP_SEO {
 			if ( is_wp_error( $result ) ) { return $result; }
 		} elseif ( 'aioseo' === $provider ) {
 			if ( ! current_user_can( 'aioseo_page_general_settings' ) ) { return self::failure( __( 'AIOSEO general page permission is required.', 'itech-content-publisher' ) ); }
-			$route = '/wp/v2/posts/' . $id;
-			$request = new WP_REST_Request( 'POST', $route );
-			$request->set_header( 'Content-Type', 'application/json' );
-			$request->set_body( wp_json_encode( array( 'context' => 'edit', 'aioseo_meta_data' => $data ) ) );
-			$response = rest_do_request( $request );
-			if ( $response->is_error() ) { return self::failure( __( 'SEO provider rejected the update. Check its permissions and configuration.', 'itech-content-publisher' ) ); }
-			$read = new WP_REST_Request( 'GET', $route );
-			$read->set_param( 'context', 'edit' );
-			$verified = rest_do_request( $read );
-			$result = $verified->get_data();
-			if ( $verified->is_error() ) { return self::failure( __( 'Unable to verify saved SEO metadata.', 'itech-content-publisher' ) ); }
-			foreach ( $data as $field => $value ) {
-				if ( ( $result['aioseo_meta_data'][ $field ] ?? null ) !== $value ) { return self::failure( __( 'SEO metadata could not be verified. Check the provider editor.', 'itech-content-publisher' ) ); }
+			if ( array_intersect( array_keys( $data ), array( 'og_title', 'og_description', 'twitter_title', 'twitter_description' ) ) && ! current_user_can( 'aioseo_page_social_settings' ) ) { return self::failure( __( 'AIOSEO social page permission is required.', 'itech-content-publisher' ) ); }
+			$clean = ITech_CP_SEO_Fields::clean( $data );
+			if ( is_wp_error( $clean ) ) { return $clean; }
+			$write = static function ( $values ) use ( $id ) {
+				$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $id );
+				$request->set_header( 'Content-Type', 'application/json' );
+				$request->set_body( wp_json_encode( array( 'context' => 'edit', 'aioseo_meta_data' => $values ) ) );
+				return rest_do_request( $request );
+			};
+			$response = $write( $clean );
+			$raw = self::aioseo_read( $id );
+			$ok = ! $response->is_error() && is_array( $raw );
+			foreach ( $clean as $field => $value ) { if ( ! $ok || ( $raw[ $field ] ?? null ) !== $value ) { $ok = false; break; } }
+			if ( ! $ok ) {
+				// Restore only fields we attempted, never structured keywords or settings.
+				$restore = array_intersect_key( $before, $clean );
+				if ( $restore && self::can_review( $id ) ) { $write( $restore ); }
+				return self::failure( __( 'AIOSEO update could not be verified; restoration attempted. Check the provider editor.', 'itech-content-publisher' ) );
 			}
 		} else { return self::failure( __( 'SEO provider API is unavailable.', 'itech-content-publisher' ) ); }
 		update_post_meta( $id, '_itech_cp_seo_review', array( 'provider' => $provider, 'user_id' => get_current_user_id(), 'time' => gmdate( 'c' ), 'fields' => array_keys( $data ), 'previous' => $before ) );
 		ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-review', 'status' => 'ok', 'post' => $id ) );
 		return true;
+	}
+	/** Explicit editor-only action, not an MCP ability. No publish on SEO failure. */
+	public static function approve_and_publish( $id, $fingerprint ) {
+		return ITech_CP_Storage::lock( static function () use ( $id, $fingerprint ) {
+			if ( ! self::can_review( $id ) || '' !== get_post( $id )->post_password || self::unsupported( $id ) ) { return self::failure( __( 'Review is unavailable or some requested SEO fields require manual application. The article remains pending.', 'itech-content-publisher' ) ); }
+			$article = self::article_fingerprint( $id );
+			$result = self::apply( $id, $fingerprint );
+			if ( is_wp_error( $result ) ) { return $result; }
+			if ( ! self::can_review( $id ) || ! hash_equals( $article, self::article_fingerprint( $id ) ) ) { return self::failure( __( 'The article changed during SEO approval. Review it again before publishing.', 'itech-content-publisher' ) ); }
+			$verified = self::current( $id );
+			foreach ( self::suggestions( $id ) as $field => $value ) {
+				if ( ( $verified[ $field ] ?? null ) !== $value ) { return self::failure( __( 'SEO values changed before publishing; review again.', 'itech-content-publisher' ) ); }
+			}
+			$result = wp_update_post( array( 'ID' => $id, 'post_status' => 'publish', 'post_date' => current_time( 'mysql' ), 'post_date_gmt' => current_time( 'mysql', true ) ), true );
+			$published = ! is_wp_error( $result ) && 'publish' === get_post_status( $id );
+			ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-publish', 'status' => $published ? 'ok' : 'error', 'post' => $id ) );
+			return $published ? true : self::failure( __( 'SEO was saved but publishing could not be confirmed. Check the article status.', 'itech-content-publisher' ) );
+		} );
 	}
 	public static function review_url( $id ) {
 		return add_query_arg( array( 'page' => 'itech-cp-seo-review', 'post_id' => $id ), admin_url( 'tools.php' ) );
@@ -110,17 +152,29 @@ final class ITech_CP_SEO {
 		$providers = self::providers();
 		echo '<p>' . esc_html( get_the_title( $id ) ) . '</p>';
 		echo '<p>' . esc_html__( 'Active SEO providers:', 'itech-content-publisher' ) . ' ' . esc_html( implode( ', ', $providers ) ) . '</p>';
+		$post = get_post( $id );
+		$quality = ITech_CP_Studio::seo_checks( array( 'content' => $post->post_content, 'slug' => $post->post_name, 'featured_media' => get_post_thumbnail_id( $id ), 'focus_keyword' => get_post_meta( $id, '_itech_cp_focus_keyword', true ), 'seo_title' => get_post_meta( $id, '_itech_cp_seo_title', true ), 'seo_description' => get_post_meta( $id, '_itech_cp_seo_description', true ) ) );
+		echo '<h2>' . esc_html__( 'SEO readiness (advisory)', 'itech-content-publisher' ) . '</h2><ul>';
+		foreach ( $quality['checks'] as $name => $pass ) { echo '<li>' . esc_html( str_replace( '_', ' ', $name ) ) . ': ' . esc_html( $pass ? __( 'OK', 'itech-content-publisher' ) : __( 'Review', 'itech-content-publisher' ) ) . '</li>'; }
+		echo '</ul><p>' . esc_html__( 'Phrase matching is advisory. Natural writing, meaningful image descriptions and short transliterated URLs are valid; no keyword stuffing is required.', 'itech-content-publisher' ) . '</p>';
 		$current = self::current( $id );
 		foreach ( self::suggestions( $id ) as $field => $value ) {
 			if ( isset( $current[ $field ] ) ) { echo '<p>' . esc_html__( 'Current:', 'itech-content-publisher' ) . ' ' . esc_html( $current[ $field ] ) . '</p>'; }
 			echo '<p><strong>' . esc_html( $field ) . '</strong>: ' . esc_html( $value ) . '</p>';
 		}
+		$unsupported = self::unsupported( $id );
+		foreach ( $unsupported as $field => $value ) { echo '<p><strong>' . esc_html__( 'Manual SEO field:', 'itech-content-publisher' ) . ' ' . esc_html( $field ) . '</strong>: ' . esc_html( $value ) . '</p>'; }
 		if ( 1 === count( $providers ) && self::suggestions( $id ) ) {
 			echo '<p>' . esc_html__( 'Applying replaces the displayed SEO fields only; it does not publish the article. Review existing SEO values in your SEO plugin first.', 'itech-content-publisher' ) . '</p>';
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 			wp_nonce_field( 'itech_cp_apply_seo_' . $id );
 			echo '<input type="hidden" name="action" value="itech_cp_apply_seo"><input type="hidden" name="post_id" value="' . esc_attr( $id ) . '"><input type="hidden" name="fingerprint" value="' . esc_attr( self::fingerprint( $id ) ) . '">';
-			submit_button( __( 'Apply displayed SEO suggestions', 'itech-content-publisher' ) );
+			submit_button( __( 'Apply displayed SEO suggestions', 'itech-content-publisher' ), 'secondary', 'apply_only', false );
+			if ( ! $unsupported && '' === get_post( $id )->post_password ) {
+				echo ' ';
+				submit_button( __( 'Approve SEO & Publish', 'itech-content-publisher' ), 'primary', 'publish_now', false );
+				echo '<p>' . esc_html__( 'Approve SEO & Publish immediately publishes the article only after SEO verification. Review the content first.', 'itech-content-publisher' ) . '</p>';
+			}
 			echo '</form>';
 		} else {
 			echo '<p>' . esc_html__( 'Exactly one supported SEO plugin and nonempty suggestions are required.', 'itech-content-publisher' ) . '</p>';
@@ -134,7 +188,7 @@ final class ITech_CP_SEO {
 		$id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
 		check_admin_referer( 'itech_cp_apply_seo_' . $id );
 		$fingerprint = isset( $_POST['fingerprint'] ) && is_string( $_POST['fingerprint'] ) ? sanitize_text_field( wp_unslash( $_POST['fingerprint'] ) ) : '';
-		$result = self::apply( $id, $fingerprint );
+		$result = isset( $_POST['publish_now'] ) ? self::approve_and_publish( $id, $fingerprint ) : ITech_CP_Storage::lock( static function () use ( $id, $fingerprint ) { return self::apply( $id, $fingerprint ); } );
 		if ( is_wp_error( $result ) ) {
 			wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400, 'back_link' => true ) );
 		}

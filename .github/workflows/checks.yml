@@ -65,16 +65,20 @@ jobs:
           wp core install --path="$site" --url="http://localhost:8085" --title=Tests --admin_user=admin --admin_password='integration-only-Password-123!' --admin_email=admin@example.test --skip-email
           wp plugin install "$(python3 scripts/build.py)" --activate --path="$site"
           wp plugin install mcp-adapter --activate --path="$site"
-          if [ "$WOO_PLUGIN" = "yes" ]; then wp plugin install woocommerce --activate --path="$site"; fi
           if [ -n "$SEO_PLUGIN" ]; then
             # Explicit installation and assertion: never let an absent provider pass a named job.
             curl --fail --location --retry 3 --silent --show-error "https://downloads.wordpress.org/plugin/${SEO_PLUGIN}.latest-stable.zip" -o "$RUNNER_TEMP/${SEO_PLUGIN}.zip"
             unzip -tq "$RUNNER_TEMP/${SEO_PLUGIN}.zip"
             # Disposable CI site; official archive only. Explicit activation is required.
             unzip -q "$RUNNER_TEMP/${SEO_PLUGIN}.zip" -d "$site/wp-content/plugins/"
+            # Activate before WooCommerce installs its CLI hooks. Confirm real provider state.
             wp plugin activate "$SEO_PLUGIN" --path="$site"
+            if ! wp plugin is-active "$SEO_PLUGIN" --path="$site"; then
+              wp eval 'require_once ABSPATH . "wp-admin/includes/plugin.php"; $slug = getenv("SEO_PLUGIN"); $files = ["wordpress-seo"=>"wp-seo.php","seo-by-rank-math"=>"rank-math.php","all-in-one-seo-pack"=>"all_in_one_seo_pack.php"]; $result=activate_plugin($slug . "/" . $files[$slug]); if (is_wp_error($result)) { throw new RuntimeException($result->get_error_message()); }' --path="$site"
+            fi
             wp plugin is-active "$SEO_PLUGIN" --path="$site"
           fi
+          if [ "$WOO_PLUGIN" = "yes" ]; then wp plugin install woocommerce --activate --path="$site"; wp plugin is-active woocommerce --path="$site"; fi
           wp plugin list --path="$site"
           wp config set WP_ENVIRONMENT_TYPE local --path="$site"
           if [ -n "$SEO_PLUGIN" ]; then
@@ -100,6 +104,10 @@ jobs:
           python3 tests/mcp-http.py
           export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
           python3 tests/oauth-http.py
+          if wp option get itech_cp_article_test_post --path="$site" >/dev/null 2>&1; then
+            export ICP_ARTICLE_TEST_URL="$(wp eval 'echo get_permalink((int) get_option("itech_cp_article_test_post"));' --path="$site")"
+            python3 tests/article-seo-http.py
+          fi
           if wp option get itech_cp_woo_test_product --path="$site" >/dev/null 2>&1; then
             export ICP_WOO_TEST_URL="$(wp eval 'echo get_permalink((int) get_option("itech_cp_woo_test_product"));' --path="$site")"
             python3 tests/woo-http.py

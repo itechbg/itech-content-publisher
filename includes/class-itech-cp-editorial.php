@@ -102,7 +102,7 @@ final class ITech_CP_Editorial {
 	public static function seo( $input ) {
 		$data = ITech_CP_Studio::snapshot( $input['id'] );
 		if ( ! $data ) { return ITech_CP_Studio::error( __( 'Draft not accessible.', 'itech-content-publisher' ), 403 ); }
-		return array( 'providers' => ITech_CP_SEO::providers(), 'suggestions' => array_intersect_key( $data, array_flip( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'canonical' ) ) ), 'automatic_fields' => count( ITech_CP_SEO::providers() ) === 1 && ITech_CP_SEO_Fields::supported( ITech_CP_SEO::providers()[0] ) ? array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description' ) : array( 'seo_title', 'seo_description' ), 'requires_editor' => true );
+		return array( 'providers' => ITech_CP_SEO::providers(), 'suggestions' => array_intersect_key( $data, array_flip( array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'canonical' ) ) ), 'automatic_fields' => count( ITech_CP_SEO::providers() ) === 1 && ITech_CP_SEO_Fields::supported( ITech_CP_SEO::providers()[0] ) ? array( 'seo_title', 'seo_description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description' ) : ( array( 'aioseo' ) === ITech_CP_SEO::providers() ? array( 'seo_title', 'seo_description' ) : array() ), 'seo_check' => ITech_CP_Studio::seo_checks( $data ), 'aioseo_fields_conditional' => in_array( 'aioseo', ITech_CP_SEO::providers(), true ), 'requires_editor' => true );
 	}
 	public static function gap( $input ) {
 		$matches = ITech_CP_Publisher::search( $input );

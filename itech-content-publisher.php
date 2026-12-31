@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 1.1.1
+ * Version: 1.1.2
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -165,7 +165,8 @@ final class ITech_CP_Publisher {
 		if ( isset( $input['expected_revision'] ) && ( ! $before || ! hash_equals( ITech_CP_Editorial::fingerprint( $before ), $input['expected_revision'] ) ) ) { return ITech_CP_Studio::error( __( 'Draft changed; read it again before editing.', 'itech-content-publisher' ), 409 ); }
 		if ( ! empty( $input['canonical'] ) && ( 'https' !== wp_parse_url( $input['canonical'], PHP_URL_SCHEME ) || wp_parse_url( $input['canonical'], PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) ) { return self::invalid(); }
 		if ( ! empty( $input['planned_date'] ) && ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input['planned_date'] ) || ! checkdate( (int) substr( $input['planned_date'], 5, 2 ), (int) substr( $input['planned_date'], 8, 2 ), (int) substr( $input['planned_date'], 0, 4 ) ) ) ) { return self::invalid(); }
-		$slug = sanitize_title( $input['slug'] ?? $title );
+		$auto_slug = ! $id && ! empty( $input['focus_keyword'] ) ? ITech_CP_Studio::slug_suggestion( $input['focus_keyword'] ) : '';
+		$slug = sanitize_title( $input['slug'] ?? ( $id ? $before['slug'] : ( $auto_slug ?: $title ) ) );
 		if ( '' === $slug ) {
 			return self::invalid();
 		}

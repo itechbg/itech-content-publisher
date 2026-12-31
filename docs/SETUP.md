@@ -1,4 +1,4 @@
-# Setup 1.1.1 — direct ChatGPT connection
+# Setup 1.1.2 — direct ChatGPT connection
 
 ## Requirements and upgrade
 - Backup database and plugin, use a staging site first.
@@ -43,3 +43,6 @@ Enable individual WooCommerce permissions only when needed. See [WooCommerce SEO
 
 ### Consent screen (1.1.1)
 Review the website, dedicated agent, currently granted tools and OAuth scopes before choosing Approve connection or Deny. The screen uses local CSS only and does not change existing grants on upgrade. A newly exchanged approval replaces the previous grant as before.
+
+### SEO approval and publication (1.1.2)
+Open the pending article’s iTech SEO review. Review the content and advisory phrase checks. Apply displayed suggestions only, or explicitly select Approve SEO & Publish. The latter requires a separate publishing editor, exactly one active provider, all proposed fields supported and a fresh review fingerprint. Unverified writes block publication. AIOSEO uses its REST-exposed scalar fields; older structured keyword fields are deliberately left for manual handling. Existing URLs are not changed automatically.

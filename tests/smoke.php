@@ -122,10 +122,12 @@ icp_expect( 200 === $review->get_status() && 'pending' === get_post_status( $id 
 icp_expect( is_wp_error( icp_run( 'save-draft', $input ) ), 'pending draft edit through custom ability denied' );
 icp_expect( ! current_user_can( 'edit_post', $id ), 'pending draft locked through WordPress permissions' );
 icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) ) ), 'agent cannot apply SEO' );
+icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) ) ) && 'pending' === get_post_status( $id ), 'agent cannot approve and publish' );
 wp_set_current_user( 1 );
 icp_expect( ITech_CP_SEO::can_review( $id ), 'editor may review SEO' );
 $providers = ITech_CP_SEO::providers();
 if ( $providers ) {
+	icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, str_repeat( '0', 64 ) ) ) && 'pending' === get_post_status( $id ), 'stale combined approval rejected' );
 	icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, str_repeat( '0', 64 ) ) ), 'stale review rejected' );
 	$applied = ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) );
 	icp_expect( true === $applied, 'SEO provider application: ' . ( is_wp_error( $applied ) ? $applied->get_error_message() : '' ) );
@@ -137,7 +139,26 @@ if ( $providers ) {
 } else {
 	icp_expect( is_wp_error( ITech_CP_SEO::apply( $id, ITech_CP_SEO::fingerprint( $id ) ) ), 'no provider fails safely' );
 }
-icp_expect( ! is_wp_error( wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ), true ) ) && 'publish' === get_post_status( $id ), 'editor approval publishes' );
+if ( $providers ) {
+	if ( ITech_CP_SEO::unsupported( $id ) ) {
+		icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) ) ) && 'pending' === get_post_status( $id ), 'unsupported fields prevent combined publication' );
+		// In this disposable fixture only, remove unsupported proposals to exercise supported ones.
+		foreach ( ITech_CP_SEO::INPUT_FIELDS as $meta => $field ) {
+			if ( isset( ITech_CP_SEO::unsupported( $id )[ $field ] ) ) { delete_post_meta( $id, '_itech_cp_' . $meta ); }
+		}
+	}
+	$expected_metadata = ITech_CP_SEO::suggestions( $id );
+	icp_expect( isset( $expected_metadata['title'], $expected_metadata['description'] ), 'provider exposes core SEO fields' );
+	$combined = ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) );
+	icp_expect( true === $combined && 'publish' === get_post_status( $id ), 'verified SEO and editor publication: ' . ( is_wp_error( $combined ) ? $combined->get_error_message() : '' ) );
+	update_option( 'itech_cp_article_test_post', $id, false );
+} else {
+	icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) ) ) && 'pending' === get_post_status( $id ), 'no provider blocks combined publication' );
+	icp_expect( ! is_wp_error( wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ), true ) ) && 'publish' === get_post_status( $id ), 'manual editor approval publishes' );
+}
+icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) ) ), 'combined approval replay refused' );
+$checks = ITech_CP_Studio::seo_checks( array( 'focus_keyword' => 'Техническо ръководство', 'seo_title' => 'Техническо ръководство за WordPress', 'seo_description' => 'Техническо ръководство за WordPress.', 'slug' => 'техническо-ръководство', 'content' => '<h2>ТЕХНИЧЕСКО РЪКОВОДСТВО</h2><p>Техническо ръководство</p><img alt="Техническо ръководство за WordPress" src="https://example.test/a.png">' ) );
+foreach ( array( 'keyword_in_seo_title', 'keyword_in_seo_description', 'keyword_in_intro', 'keyword_in_content', 'keyword_in_heading', 'keyword_in_image_alt', 'keyword_in_slug', 'short_slug' ) as $check ) { icp_expect( $checks['checks'][ $check ], 'Unicode SEO readiness ' . $check ); }
 wp_set_current_user( $a );
 icp_expect( is_wp_error( icp_run( 'save-draft', $input ) ), 'published article edit denied' );
 $found = icp_run( 'search-public', array( 'query' => 'Техническо' ) );

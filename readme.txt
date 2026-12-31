@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,11 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 1.1.2 =
+* Explicit editor-only Approve SEO & Publish action with stale review and verified data checks.
+* Unicode phrase checks, length guidance, image alt checks and short slug suggestions. Never automatically changes published URLs.
+* AIOSEO scalar title, description, focus keyword and social fields through its REST API when exposed; structured legacy keywords remain manual.
 
 = 1.1.1 =
 * Responsive, branded OAuth consent page with account and enabled-tool review.

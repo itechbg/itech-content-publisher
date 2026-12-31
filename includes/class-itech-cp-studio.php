@@ -146,6 +146,55 @@ final class ITech_CP_Studio {
 	public static function links( $input ) {
 		return ITech_CP_Publisher::search( $input );
 	}
+	/** Unicode-aware phrase checks, advisory only; not a search ranking or provider score. */
+	private static function phrase_text( $value ) {
+		$value = html_entity_decode( preg_replace( '/<[^>]*>/', ' ', (string) $value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return trim( (string) preg_replace( '/[^\p{L}\p{N}]+/u', ' ', wp_strip_all_tags( $value ) ) );
+	}
+	private static function contains_phrase( $value, $phrase ) {
+		return '' !== $phrase && 1 === preg_match( '/(?:^| )' . preg_quote( $phrase, '/' ) . '(?: |$)/iu', self::phrase_text( $value ) );
+	}
+	public static function slug_suggestion( $keyword ) {
+		$clean = self::phrase_text( $keyword );
+		$words = array_slice( explode( ' ', $clean ), 0, 6 );
+		$short = implode( ' ', $words );
+		$short = function_exists( 'mb_substr' ) ? mb_substr( $short, 0, 55, 'UTF-8' ) : wp_html_excerpt( $short, 55, '' );
+		return sanitize_title( $short );
+	}
+	public static function seo_checks( $data ) {
+		$phrase = self::phrase_text( $data['focus_keyword'] ?? '' );
+		$text = $data['content'] ?? '';
+		$headings = '';
+		preg_match_all( '/<h[2-6]\b[^>]*>(.*?)<\/h[2-6]>/isu', $text, $matches );
+		$headings = implode( ' ', $matches[1] ?? array() );
+		$alt = get_post_meta( absint( $data['featured_media'] ?? 0 ), '_wp_attachment_image_alt', true );
+		$alt_match = self::contains_phrase( $alt, $phrase );
+		if ( class_exists( 'WP_HTML_Tag_Processor' ) ) {
+			$parser = new WP_HTML_Tag_Processor( $text );
+			while ( ! $alt_match && $parser->next_tag( array( 'tag_name' => 'IMG' ) ) ) {
+				$attribute = $parser->get_attribute( 'alt' );
+				if ( is_string( $attribute ) ) { $alt_match = self::contains_phrase( $attribute, $phrase ); }
+			}
+		}
+		$slug = rawurldecode( $data['slug'] ?? '' );
+		$length = static function ( $v ) { return function_exists( 'mb_strlen' ) ? mb_strlen( $v, 'UTF-8' ) : strlen( $v ); };
+		$plain = self::phrase_text( $text );
+		$intro = function_exists( 'mb_substr' ) ? mb_substr( $plain, 0, 400, 'UTF-8' ) : wp_html_excerpt( $plain, 400, '' );
+		$checks = array(
+			'focus_keyword' => '' !== $phrase,
+			'keyword_in_seo_title' => self::contains_phrase( $data['seo_title'] ?? '', $phrase ),
+			'keyword_in_seo_description' => self::contains_phrase( $data['seo_description'] ?? '', $phrase ),
+			'keyword_in_intro' => self::contains_phrase( $intro, $phrase ),
+			'keyword_in_content' => self::contains_phrase( $text, $phrase ),
+			'keyword_in_heading' => self::contains_phrase( $headings, $phrase ),
+			'keyword_in_image_alt' => $alt_match,
+			'keyword_in_slug' => self::contains_phrase( $slug, $phrase ),
+			'short_slug' => '' !== $slug && $length( $slug ) <= 75,
+			'seo_title_length_ok' => $length( $data['seo_title'] ?? '' ) >= 30 && $length( $data['seo_title'] ?? '' ) <= 60,
+			'seo_description_length_ok' => $length( $data['seo_description'] ?? '' ) >= 70 && $length( $data['seo_description'] ?? '' ) <= 160,
+		);
+		return array( 'checks' => $checks, 'slug_length' => $length( $slug ), 'suggested_slug' => self::slug_suggestion( $phrase ), 'note' => 'Advisory exact phrase matching; transliterated slugs and natural synonyms can be valid. Alt text must describe the image; do not force keywords.' );
+	}
 	public static function quality( $input ) {
 		$id = absint( $input['id'] );
 		$data = self::snapshot( $id );
@@ -184,7 +233,7 @@ final class ITech_CP_Studio {
 		$same_title = get_posts( array( 'post_type' => 'post', 'post_status' => 'publish', 'has_password' => false, 'title' => $data['title'], 'numberposts' => 2, 'fields' => 'ids' ) );
 		if ( $same_title ) { $issues[] = 'published_same_title'; }
 		$length = static function ( $value ) { return function_exists( 'mb_strlen' ) ? mb_strlen( $value, 'UTF-8' ) : strlen( $value ); };
-		return array( 'words' => count( $words[0] ), 'links' => count( $links ), 'internal_links' => $internal, 'unresolved_internal_links' => $unresolved, 'seo_title_length' => $length( $data['seo_title'] ), 'seo_description_length' => $length( $data['seo_description'] ), 'issues' => $issues, 'live_link_check' => false );
+		return array( 'words' => count( $words[0] ), 'links' => count( $links ), 'internal_links' => $internal, 'unresolved_internal_links' => $unresolved, 'seo_title_length' => $length( $data['seo_title'] ), 'seo_description_length' => $length( $data['seo_description'] ), 'issues' => $issues, 'seo_check' => self::seo_checks( $data ), 'live_link_check' => false );
 	}
 	public static function context( $input ) {
 		return array( 'site' => get_bloginfo( 'name' ), 'language' => get_locale(), 'brand_voice' => (string) get_option( 'itech_cp_brand', '' ), 'approval_required' => true );
