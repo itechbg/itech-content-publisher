@@ -140,14 +140,21 @@ final class ITech_CP_SEO {
 			$result = self::apply( $id, $fingerprint );
 			if ( is_wp_error( $result ) ) { return $result; }
 			if ( ! self::can_review( $id ) || ! hash_equals( $article, self::article_fingerprint( $id ) ) ) { return self::failure( __( 'The article changed during SEO approval. Review it again before publishing.', 'itech-content-publisher' ) ); }
+			$expected = self::suggestions( $id );
 			$verified = self::current( $id );
-			foreach ( self::suggestions( $id ) as $field => $value ) {
+			foreach ( $expected as $field => $value ) {
 				if ( ( $verified[ $field ] ?? null ) !== $value ) { return self::failure( __( 'SEO values changed before publishing; review again.', 'itech-content-publisher' ) ); }
 			}
 			$result = wp_update_post( array( 'ID' => $id, 'post_status' => 'publish', 'post_date' => current_time( 'mysql' ), 'post_date_gmt' => current_time( 'mysql', true ) ), true );
 			$published = ! is_wp_error( $result ) && 'publish' === get_post_status( $id );
-			ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-publish', 'status' => $published ? 'ok' : 'error', 'post' => $id ) );
-			return $published ? true : self::failure( __( 'SEO was saved but publishing could not be confirmed. Check the article status.', 'itech-content-publisher' ) );
+			$provider = ITech_CP_SEO::providers()[0] ?? '';
+			$after = ITech_CP_SEO_Fields::supported( $provider ) ? ITech_CP_SEO_Fields::read( $id, $provider ) : ( 'aioseo' === $provider ? self::aioseo_read( $id ) : array() );
+			$matches = is_array( $after );
+			foreach ( $expected as $field => $value ) { if ( ! $matches || ( $after[ $field ] ?? null ) !== $value ) { $matches = false; break; } }
+			ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-publish', 'status' => ! $published ? 'error' : ( $matches ? 'ok' : 'seo-changed' ), 'post' => $id ) );
+			if ( ! $published ) { return self::failure( __( 'SEO was saved but publishing could not be confirmed. Check the article status.', 'itech-content-publisher' ) ); }
+			if ( ! $matches ) { return self::failure( __( 'The article is published, but a publication hook changed SEO data. Check the SEO editor before making further changes.', 'itech-content-publisher' ) ); }
+			return true;
 		} );
 	}
 	public static function review_url( $id ) {

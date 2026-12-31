@@ -38,7 +38,8 @@ final class ITech_CP_Setup {
 			if ( username_exists( self::LOGIN ) ) {
 				return self::error( __( 'The standard agent username already exists. Select that dedicated account below; no password will be reset.', 'itech-content-publisher' ) );
 			}
-			$login_password = wp_generate_password( 40, true, true );
+			// Avoid extra-special whitespace/backslashes that WordPress may trim or unslash.
+			$login_password = wp_generate_password( 40, true, false );
 			// A service account needs no inbox. The administrator receives the setup notice.
 			$user_id = wp_insert_user( array( 'user_login' => self::LOGIN, 'user_pass' => $login_password,
 				'user_email' => '', 'display_name' => 'iTech Content Agent', 'role' => ITech_CP_Publisher::ROLE ) );

@@ -29,6 +29,6 @@ with urllib.request.urlopen(os.environ["ICP_ARTICLE_TEST_URL"], timeout=30) as r
     html = response.read().decode("utf-8", errors="replace")
 parsed = Metadata()
 parsed.feed(html)
-assert "SEO заглавие" in parsed.title, parsed.title
+assert "SEO заглавие" in parsed.title, (parsed.title, parsed.meta.get("og:title"), parsed.meta.get("description"), "Rank Math" in html)
 assert "Описание" in parsed.meta.get("description", []), parsed.meta.get("description")
 print("PASS: public article SEO title and description rendered after editor approval")

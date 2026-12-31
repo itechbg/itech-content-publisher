@@ -163,6 +163,10 @@ if ( $providers ) {
 	icp_expect( isset( $expected_metadata['title'], $expected_metadata['description'] ), 'provider exposes core SEO fields' );
 	$combined = ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) );
 	icp_expect( true === $combined && 'publish' === get_post_status( $id ), 'verified SEO and editor publication: ' . ( is_wp_error( $combined ) ? $combined->get_error_message() : '' ) );
+	if ( ITech_CP_SEO_Fields::supported( $providers[0] ) ) {
+		$after_publish = ITech_CP_SEO_Fields::read( $id, $providers[0] );
+		foreach ( $expected_metadata as $field => $value ) { icp_expect( $value === $after_publish[ $field ], 'published provider retained ' . $field ); }
+	}
 	update_option( 'itech_cp_article_test_post', $id, false );
 } else {
 	icp_expect( is_wp_error( ITech_CP_SEO::approve_and_publish( $id, ITech_CP_SEO::fingerprint( $id ) ) ) && 'pending' === get_post_status( $id ), 'no provider blocks combined publication' );
