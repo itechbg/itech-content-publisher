@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iTech Content Publisher
  * Description: Create and review WordPress article drafts with restricted REST and MCP abilities.
- * Version: 0.4.0
+ * Version: 1.0.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: iTech BG
@@ -12,6 +12,8 @@
  * Text Domain: itech-content-publisher
  */
 defined( 'ABSPATH' ) || exit;
+require_once __DIR__ . '/includes/class-itech-cp-storage.php';
+require_once __DIR__ . '/includes/class-itech-cp-editorial.php';
 require_once __DIR__ . '/includes/class-itech-cp-seo.php';
 require_once __DIR__ . '/includes/class-itech-cp-studio.php';
 require_once __DIR__ . '/includes/class-itech-cp-connections.php';
@@ -25,6 +27,7 @@ final class ITech_CP_Publisher {
 
 	public static function activate() {
 		ITech_CP_Studio::initialize_brand();
+		ITech_CP_Storage::install();
 		add_role( self::ROLE, __( 'iTech Content Author', 'itech-content-publisher' ), array(
 			'read' => true, 'edit_posts' => true, 'upload_files' => true, self::CAP => true,
 		) );
@@ -94,6 +97,7 @@ final class ITech_CP_Publisher {
 		$meta = array( 'show_in_rest' => true, 'public' => true, 'mcp' => array( 'public' => true, 'type' => 'tool' ) );
 		$fields = array(
 			'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+			'expected_revision' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			'title' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 200 ),
 			'content' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 150000 ),
 			'excerpt' => array( 'type' => 'string', 'maxLength' => 1000 ),
@@ -136,7 +140,7 @@ final class ITech_CP_Publisher {
 			$callback = $definition['execute_callback'];
 			$definition['execute_callback'] = static function ( $input ) use ( $name, $callback ) { return ITech_CP_Studio::execute( $name, $callback, $input ); };
 			$definition['meta'] = $meta;
-			$definition['meta']['annotations'] = array( 'readonly' => ! in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt' ), true ) );
+			$definition['meta']['annotations'] = array( 'readonly' => ! in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision' ), true ) );
 			wp_register_ability( 'itech-content/' . $name, $definition );
 		}
 	}
@@ -154,13 +158,14 @@ final class ITech_CP_Publisher {
 			return self::denied();
 		}
 		$before = $id ? ITech_CP_Studio::snapshot( $id ) : false;
+		if ( isset( $input['expected_revision'] ) && ( ! $before || ! hash_equals( ITech_CP_Editorial::fingerprint( $before ), $input['expected_revision'] ) ) ) { return ITech_CP_Studio::error( __( 'Draft changed; read it again before editing.', 'itech-content-publisher' ), 409 ); }
 		if ( ! empty( $input['canonical'] ) && ( 'https' !== wp_parse_url( $input['canonical'], PHP_URL_SCHEME ) || wp_parse_url( $input['canonical'], PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) ) { return self::invalid(); }
 		if ( ! empty( $input['planned_date'] ) && ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input['planned_date'] ) || ! checkdate( (int) substr( $input['planned_date'], 5, 2 ), (int) substr( $input['planned_date'], 8, 2 ), (int) substr( $input['planned_date'], 0, 4 ) ) ) ) { return self::invalid(); }
 		$slug = sanitize_title( $input['slug'] ?? $title );
 		if ( '' === $slug ) {
 			return self::invalid();
 		}
-		// Avoid sequential duplicates. Concurrent clients must serialize draft creation.
+		// All managed write tools are serialized by the Studio database lock.
 		$existing = get_posts( array( 'name' => $slug, 'post_type' => 'post',
 			'post_status' => array( 'publish', 'future', 'draft', 'pending', 'private' ),
 			'fields' => 'ids', 'numberposts' => 2 ) );
@@ -223,7 +228,7 @@ final class ITech_CP_Publisher {
 			}
 		}
 		ITech_CP_Studio::remember( $result, $before );
-		return array( 'id' => $result, 'status' => get_post_status( $result ) );
+		return array( 'id' => $result, 'status' => get_post_status( $result ), 'revision' => ITech_CP_Editorial::fingerprint( ITech_CP_Studio::snapshot( $result ) ) );
 	}
 	public static function submit( $input ) {
 		if ( ! self::allowed() || ! self::managed_draft( absint( $input['id'] ?? 0 ) ) ) {
@@ -293,3 +298,13 @@ add_filter( 'rest_post_dispatch', array( 'ITech_CP_OAuth', 'challenge' ), 20, 3 
 add_action( 'admin_post_itech_cp_oauth_authorize', array( 'ITech_CP_OAuth', 'authorize' ) );
 add_action( 'admin_post_nopriv_itech_cp_oauth_authorize', array( 'ITech_CP_OAuth', 'authorize' ) );
 add_action( 'admin_post_itech_cp_oauth_configure', array( 'ITech_CP_OAuth', 'handle_configure' ) );
+
+add_action( 'init', array( 'ITech_CP_Storage', 'install' ), 5 );
+add_action( 'itech_cp_cleanup', array( 'ITech_CP_Storage', 'cleanup' ) );
+register_deactivation_hook( __FILE__, array( 'ITech_CP_Storage', 'deactivate' ) );
+add_filter( 'rest_pre_dispatch', array( 'ITech_CP_Editorial', 'restrict_rest' ), 10, 3 );
+add_filter( 'xmlrpc_enabled', array( 'ITech_CP_Editorial', 'restrict_xmlrpc' ) );
+add_action( 'admin_post_itech_cp_audit_export', array( 'ITech_CP_Editorial', 'export_audit' ) );
+add_action( 'admin_post_itech_cp_preset', array( 'ITech_CP_Editorial', 'save_preset' ) );
+add_filter( 'wp_authenticate_user', array( 'ITech_CP_Editorial', 'xmlrpc_user' ) );
+add_action( 'wp_authenticate_application_password_errors', array( 'ITech_CP_Editorial', 'xmlrpc_app_password' ), 10, 2 );

@@ -1,27 +1,14 @@
-# Release gate
+# 1.0.0 acceptance gate
+This candidate retains the existing PHP integration tests and both HTTP MCP tests, and adds revision conflict, revision history, revoked secret email, atomic quota, unsafe image rejection and native REST bypass checks. GitHub Actions runs the WordPress/provider matrix and Plugin Check. Do not treat successful checks of 0.4.0 as verification of 1.0.0.
 
-Do not submit version 0.3.0 to WordPress.org. This is a development preview. At least five independent, successful WordPress integration runs of the final candidate are required; syntax checks are not integration tests.
+Run python3 scripts/build.py; PHP lint all PHP files; run GitHub Actions on a disposable WordPress site. See .github/workflows/checks.yml. Publish no test articles on production.
 
-The CI matrix provisions fresh WordPress/MySQL sites with 7.1.2, 7.1.3, 7.1.4, 7.1.5 and 7.2, using PHP 8.2/8.3. Tests exercise actual WordPress ability registration, REST dispatch, role permissions, draft persistence, HTML filtering, Bulgarian SEO suggestions, duplicate slug, another user's draft, approval and public search. The WordPress Plugin Check job must also pass. CI activates the MCP Adapter and tests the SEO provider on separate database-backed installations. CI also exercises the actual MCP HTTP transport with an application password on disposable localhost. Production HTTPS connectivity and revocation require staging verification.
+| Cycle | Acceptance test | Expected |
+|---|---|---|
+| 1 | Fresh install and backup/upgrade from 0.4.0 | Existing posts, roles, permissions, Brand Voice and settings intact; storage tables and cron ready |
+| 2 | Actual external ChatGPT OAuth connection, challenge/discovery, tools/list, Connection Doctor | HTTPS PKCE, exact callback, explicit admin consent, no secrets exposed; revoke denies later access |
+| 3 | Draft, categories/tags, valid image upload and featured image, revision conflict/rollback, review and manual publish | Agent cannot publish, foreign/pending/private edits denied; human controls publication |
+| 4 | Abuse tests: unauthorized REST, invalid input and image, quota/concurrent requests, replay, refresh/revoke, stale write, security plugins | Fail closed; audit records metadata, no secrets; no privilege escalation |
+| 5 | Supported WordPress/PHP matrix, official MCP Adapter, Yoast, Rank Math, AIOSEO; optionally Google live read-only | Verified frontend SEO; no plugin errors; Google read-only reports if configured |
 
-Additional mandatory staging checks:
-- Real HTTPS Application Password authentication and revocation.
-- Actual MCP Adapter discovery and execution with a compatible client.
-- Article draft, media, chosen category/tag, editor review, publication/scheduling, and frontend display.
-- Confirm integrations with the SEO plugin installed on staging; review and apply the suggestions, then inspect frontend output.
-- Retest after each code change. Record final commit, site version, PHP version, test dates and results.
-- Make the final release version and Tested up to header match verified evidence, rebuild, and run checks again. File WordPress.org submission only after passing.
-
-No claims of passing tests until CI and manual evidence are collected.
-
-## Verified run: v0.2.1
-
-GitHub Actions run 51175232584, 22 December 2026: all five integration jobs passed. MCP Adapter 0.7.4 was installed and actual anonymous rejection, application-password authentication, MCP initialize/list/execute and draft creation passed. Yoast 29.1, Rank Math 1.0.285 and AIOSEO 5.0.7 applied and verified title/description. WordPress 7.1.2/7.1.3/7.1.4/7.1.5/7.2, PHP 8.2.37 and 8.3.38.
-
-https://github.com/itechbg/itech-content-publisher/actions/runs/51175232584
-
-The 0.2.2 changes address Plugin Check findings; repeat all checks before release.
-
-## Studio test gate
-
-New tests cover default-deny grants, own/foreign draft reads, undo and stale snapshots, quality/calendar/brand/diagnostics, audit, rate limit, OAuth validation and mocked Google requests. Live OAuth discovery and Google credentials require staging.
+Record site/environment, versions, test ID, result, date and remediation. Real ChatGPT compatibility and production deployment must be separately confirmed. Do not publish externally until these five cycles are accepted.

@@ -64,8 +64,25 @@ final class ITech_CP_Connections {
 		}
 		return $response;
 	}
-	public static function google( $kind ) {
+	private static function google_token( $kind ) {
 		$token = self::constant( 'ITECH_CP_GOOGLE_ACCESS_TOKEN' );
+		if ( $token ) { return $token; }
+		$prefix = 'gsc' === $kind ? 'ITECH_CP_GSC_' : 'ITECH_CP_GA4_';
+		$refresh = self::constant( $prefix . 'REFRESH_TOKEN' );
+		$client = self::constant( 'ITECH_CP_GOOGLE_CLIENT_ID' );
+		$secret = self::constant( 'ITECH_CP_GOOGLE_CLIENT_SECRET' );
+		if ( ! is_string( $refresh ) || ! $refresh || ! is_string( $client ) || ! $client || ! is_string( $secret ) || ! $secret ) { return ''; }
+		$scope = 'gsc' === $kind ? 'https://www.googleapis.com/auth/webmasters.readonly' : 'https://www.googleapis.com/auth/analytics.readonly';
+		// Fixed Google endpoint. No secret caching or logging, no redirects.
+		$response = wp_safe_remote_post( 'https://oauth2.googleapis.com/token', array( 'timeout' => 10, 'redirection' => 0, 'sslverify' => true, 'limit_response_size' => 16384, 'body' => array( 'client_id' => $client, 'client_secret' => $secret, 'refresh_token' => $refresh, 'grant_type' => 'refresh_token' ) ) );
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) { return ''; }
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		// Require exactly the intended read-only scope when Google reports scopes.
+		if ( ! is_array( $data ) || 'bearer' !== strtolower( $data['token_type'] ?? '' ) || ( isset( $data['scope'] ) && $scope !== trim( $data['scope'] ) ) ) { return ''; }
+		return $data['access_token'] ?? '';
+	}
+	public static function google( $kind ) {
+		$token = self::google_token( $kind );
 		$property = self::constant( 'gsc' === $kind ? 'ITECH_CP_GSC_PROPERTY' : 'ITECH_CP_GA4_PROPERTY' );
 		if ( ! is_string( $token ) || ! preg_match( '/^[A-Za-z0-9._~+\/-]{1,4096}=*$/D', $token ) || ! is_string( $property ) || ! $property ) {
 			return ITech_CP_Studio::error( __( 'Google read-only access is not configured.', 'itech-content-publisher' ), 503 );

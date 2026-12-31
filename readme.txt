@@ -4,7 +4,7 @@ Tags: editorial, drafts, rest api, mcp, publishing
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Prepare article drafts through WordPress Abilities API, with editorial approval 
 
 == Description ==
 
-iTech Content Publisher is a free development preview for editorial workflows. It registers restricted content, editorial, media discovery, quality and analytics abilities. New tools require explicit administrator permission. An editor reviews and publishes through the normal WordPress editor. No API in this plugin publishes an article.
+iTech Content Publisher is a free release candidate for editorial workflows. It registers restricted content, editorial, media discovery, quality and analytics abilities. New tools require explicit administrator permission. An editor reviews and publishes through the normal WordPress editor. No API in this plugin publishes an article.
 
 The plugin stores SEO suggestions. A separate editor can explicitly apply them to Yoast SEO 29+, Rank Math, or AIOSEO 4.9.8+. Exactly one provider must be active. It does not generate independent frontend metadata.
 
@@ -23,10 +23,10 @@ Source and development: https://github.com/itechbg/itech-content-publisher
 == Installation ==
 
 1. Install and activate the plugin on a test WordPress site version 6.9 or later.
-2. Create a separate user with the iTech Content Author role, with no additional roles.
-3. On an HTTPS site, create an Application Password for that account.
-4. Configure a compatible client using the WordPress Abilities API or install the optional WordPress MCP Adapter.
-5. Review submitted drafts in Posts before publishing.
+2. Activate the official MCP Adapter and open Tools → iTech Content Studio.
+3. Enable the direct ChatGPT OAuth connection with a dedicated author and optionally apply the editorial permissions preset.
+4. Add the displayed dedicated MCP URL in a compatible client and approve as administrator.
+5. Review submitted drafts in Posts before publishing. See docs/SETUP.md for prerequisites and test limitations.
 
 == Frequently Asked Questions ==
 
@@ -43,6 +43,15 @@ No. A separately configured client may send data to its own provider. The plugin
 Yes. Articles and editorial suggestions are retained deliberately. Revoke application passwords and remove or reassign the dedicated accounts yourself.
 
 == Changelog ==
+
+= 1.0.0 =
+* Direct OAuth connection wizard, editorial permissions preset, and local diagnostics.
+* Database-backed quota, activity retention/export, serialized writes and optional revision fingerprint.
+* Bounded revision history, image upload and featured image tools, SEO preview, public inventory and topic/links analysis.
+* Editorial queue and optional Google token refresh using explicitly configured read-only credentials.
+* Native REST access restricted for dedicated agents; setup emails never contain passwords.
+* Release candidate: complete acceptance tests before production use.
+
 
 = 0.4.0 =
 * Opt-in local OAuth authorization code/PKCE server with dedicated MCP endpoint, explicit administrator consent, rotating refresh tokens, and revocation.

@@ -37,7 +37,20 @@ final class ITech_CP_SEO {
 		return $data;
 	}
 	public static function fingerprint( $id ) {
-		return hash( 'sha256', wp_json_encode( array( $id, self::providers(), self::suggestions( $id ), get_post_modified_time( 'U', true, $id ) ) ) );
+		return hash( 'sha256', wp_json_encode( array( $id, self::providers(), self::suggestions( $id ), get_post_modified_time( 'U', true, $id ), self::current( $id ) ) ) );
+	}
+	public static function current( $id ) {
+		$providers = self::providers();
+		if ( count( $providers ) !== 1 || ! self::can_review( $id ) ) { return array(); }
+		if ( 'rankmath' === $providers[0] ) {
+			return array( 'title' => get_post_meta( $id, 'rank_math_title', true ), 'description' => get_post_meta( $id, 'rank_math_description', true ) );
+		}
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $id );
+		$request->set_param( 'context', 'edit' );
+		$response = rest_do_request( $request );
+		if ( $response->is_error() ) { return array(); }
+		$data = $response->get_data();
+		return 'yoast' === $providers[0] ? array( 'title' => $data['meta']['_yoast_wpseo_title'] ?? '', 'description' => $data['meta']['_yoast_wpseo_metadesc'] ?? '' ) : array( 'title' => $data['aioseo_meta_data']['title'] ?? '', 'description' => $data['aioseo_meta_data']['description'] ?? '' );
 	}
 	private static function failure( $message ) {
 		return new WP_Error( 'itech_cp_seo_error', $message );
@@ -52,6 +65,7 @@ final class ITech_CP_SEO {
 			return self::failure( __( 'Activate exactly one supported SEO plugin, provide suggestions, and reload the review page.', 'itech-content-publisher' ) );
 		}
 		$provider = $providers[0];
+		$before = self::current( $id );
 		if ( 'rankmath' === $provider ) {
 			if ( ! is_callable( array( '\RankMath\Helper', 'has_cap' ) ) || ! \RankMath\Helper::has_cap( 'onpage_general' ) ) {
 				return self::failure( __( 'Rank Math on-page permission is required.', 'itech-content-publisher' ) );
@@ -60,7 +74,8 @@ final class ITech_CP_SEO {
 			foreach ( $data as $field => $value ) {
 				update_post_meta( $id, $keys[ $field ], wp_slash( $value ) );
 				if ( get_post_meta( $id, $keys[ $field ], true ) !== $value ) {
-					return self::failure( __( 'Rank Math did not save all values. Check the post SEO panel.', 'itech-content-publisher' ) );
+					foreach ( $data as $restore => $unused ) { if ( array_key_exists( $restore, $before ) ) { update_post_meta( $id, $keys[ $restore ], wp_slash( $before[ $restore ] ) ); } }
+					return self::failure( __( 'Rank Math did not save all values. Previous values were restored where possible; verify the SEO panel.', 'itech-content-publisher' ) );
 				}
 			}
 		} else {
@@ -102,7 +117,8 @@ final class ITech_CP_SEO {
 				}
 			}
 		}
-		update_post_meta( $id, '_itech_cp_seo_review', array( 'provider' => $provider, 'user_id' => get_current_user_id(), 'time' => gmdate( 'c' ), 'fields' => array_keys( $data ) ) );
+		update_post_meta( $id, '_itech_cp_seo_review', array( 'provider' => $provider, 'user_id' => get_current_user_id(), 'time' => gmdate( 'c' ), 'fields' => array_keys( $data ), 'previous' => $before ) );
+		ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'seo-review', 'status' => 'ok', 'post' => $id ) );
 		return true;
 	}
 	public static function review_url( $id ) {
@@ -122,7 +138,9 @@ final class ITech_CP_SEO {
 		$providers = self::providers();
 		echo '<p>' . esc_html( get_the_title( $id ) ) . '</p>';
 		echo '<p>' . esc_html__( 'Active SEO providers:', 'itech-content-publisher' ) . ' ' . esc_html( implode( ', ', $providers ) ) . '</p>';
+		$current = self::current( $id );
 		foreach ( self::suggestions( $id ) as $field => $value ) {
+			if ( isset( $current[ $field ] ) ) { echo '<p>' . esc_html__( 'Current:', 'itech-content-publisher' ) . ' ' . esc_html( $current[ $field ] ) . '</p>'; }
 			echo '<p><strong>' . esc_html( $field ) . '</strong>: ' . esc_html( $value ) . '</p>';
 		}
 		if ( 1 === count( $providers ) && self::suggestions( $id ) ) {

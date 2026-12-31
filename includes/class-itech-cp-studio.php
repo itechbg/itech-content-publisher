@@ -4,7 +4,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class ITech_CP_Studio {
 	const DEFAULT_TOOLS = array( 'save-draft', 'submit-review', 'search-public' );
-	const ALL_TOOLS = array( 'save-draft', 'submit-review', 'search-public', 'list-drafts', 'get-draft', 'rollback-draft', 'list-media', 'media-alt', 'list-terms', 'quality-check', 'internal-links', 'editorial-calendar', 'site-context', 'connection-doctor', 'search-console', 'analytics-report' );
+	const ALL_TOOLS = array( 'save-draft', 'submit-review', 'search-public', 'list-drafts', 'get-draft', 'rollback-draft', 'list-media', 'media-alt', 'list-terms', 'quality-check', 'internal-links', 'editorial-calendar', 'site-context', 'connection-doctor', 'search-console', 'analytics-report', 'upload-image', 'set-featured-image', 'revision-history', 'restore-revision', 'content-inventory', 'seo-preview', 'content-gap', 'link-audit', 'site-taxonomy' );
 
 	public static function permitted( $name ) {
 		if ( ! ITech_CP_Publisher::allowed() || ! in_array( $name, self::ALL_TOOLS, true ) ) {
@@ -20,15 +20,13 @@ final class ITech_CP_Studio {
 		if ( ! self::permitted( $name ) ) {
 			return self::error( __( 'Tool disabled for this agent.', 'itech-content-publisher' ), 403 );
 		}
-		// Best-effort application-level quota. Infrastructure limits are also recommended.
-		$key = 'itech_cp_rate_' . get_current_user_id() . '_' . floor( time() / 60 );
-		$count = (int) get_transient( $key );
 		$limit = max( 5, min( 120, (int) get_option( 'itech_cp_rate_limit', 30 ) ) );
-		if ( $count >= $limit ) {
-			return self::error( __( 'Rate limit exceeded; retry next minute.', 'itech-content-publisher' ), 429 );
+		$quota = ITech_CP_Storage::quota( get_current_user_id(), $limit );
+		if ( true !== $quota ) {
+			return self::error( __( 'Rate limit exceeded or quota unavailable; retry later.', 'itech-content-publisher' ), false === $quota ? 429 : 503 );
 		}
-		set_transient( $key, $count + 1, 120 );
-		$result = call_user_func( $callback, $input );
+		$write = in_array( $name, array( 'save-draft', 'submit-review', 'rollback-draft', 'media-alt', 'upload-image', 'set-featured-image', 'restore-revision' ), true );
+		$result = $write ? ITech_CP_Storage::lock( static function () use ( $callback, $input ) { return call_user_func( $callback, $input ); } ) : call_user_func( $callback, $input );
 		$event = array( 'time' => gmdate( 'c' ), 'user' => get_current_user_id(), 'tool' => $name, 'status' => is_wp_error( $result ) ? 'error' : 'ok' );
 		if ( is_array( $input ) && isset( $input['id'] ) ) {
 			$event['post'] = absint( $input['id'] );
@@ -39,10 +37,7 @@ final class ITech_CP_Studio {
 		return $result;
 	}
 	public static function audit( $event ) {
-		$events = get_option( 'itech_cp_activity', array() );
-		$events = is_array( $events ) ? $events : array();
-		$events[] = $event;
-		update_option( 'itech_cp_activity', array_slice( $events, -200 ), false );
+		ITech_CP_Storage::audit( $event );
 	}
 	public static function owned( $id ) {
 		$post = get_post( $id );
@@ -67,8 +62,16 @@ final class ITech_CP_Studio {
 	}
 	public static function remember( $id, $before ) {
 		if ( $before && ( $after = self::snapshot( $id ) ) ) {
-			update_post_meta( $id, '_itech_cp_undo', wp_slash( wp_json_encode( array( 'before' => $before, 'after' => hash( 'sha256', wp_json_encode( $after ) ), 'expires' => time() + 72 * HOUR_IN_SECONDS ) ) ) );
+			$record = array( 'before' => $before, 'after' => ITech_CP_Editorial::fingerprint( $after ), 'expires' => time() + 72 * HOUR_IN_SECONDS );
+			update_post_meta( $id, '_itech_cp_undo', wp_slash( wp_json_encode( $record ) ) );
+			$history = self::history( $id );
+			array_unshift( $history, $record );
+			update_post_meta( $id, '_itech_cp_history', wp_slash( wp_json_encode( array_slice( $history, 0, 5 ) ) ) );
 		}
+	}
+	public static function history( $id ) {
+		$history = json_decode( (string) get_post_meta( $id, '_itech_cp_history', true ), true );
+		return array_values( array_filter( is_array( $history ) ? $history : array(), static function ( $row ) { return is_array( $row ) && isset( $row['before'], $row['expires'] ) && $row['expires'] >= time(); } ) );
 	}
 	public static function rollback( $input ) {
 		$id = absint( $input['id'] );
@@ -107,7 +110,7 @@ final class ITech_CP_Studio {
 			'connection-doctor' => self::spec( __( 'Connection doctor', 'itech-content-publisher' ), __( 'Read safe connection diagnostics without revealing credentials.', 'itech-content-publisher' ), 'doctor', $page ),
 			'search-console' => self::spec( __( 'Search Console report', 'itech-content-publisher' ), __( 'Read configured property’s recent top pages and search terms.', 'itech-content-publisher' ), 'gsc', $page ),
 			'analytics-report' => self::spec( __( 'GA4 report', 'itech-content-publisher' ), __( 'Read configured property’s recent page traffic.', 'itech-content-publisher' ), 'ga4', $page ),
-		);
+		) + ITech_CP_Editorial::definitions();
 	}
 	public static function list_drafts( $input ) {
 		return self::post_list( $input, array( 'draft' ) );
@@ -121,7 +124,7 @@ final class ITech_CP_Studio {
 	}
 	public static function get_draft( $input ) {
 		$data = self::snapshot( absint( $input['id'] ) );
-		return $data ?: self::error( __( 'Draft not accessible.', 'itech-content-publisher' ), 403 );
+		return $data ? $data + array( 'revision' => ITech_CP_Editorial::fingerprint( $data ) ) : self::error( __( 'Draft not accessible.', 'itech-content-publisher' ), 403 );
 	}
 	public static function list_media( $input ) {
 		$items = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image', 'author' => get_current_user_id(), 'numberposts' => 20, 'offset' => 20 * ( max( 1, absint( $input['page'] ?? 1 ) ) - 1 ) ) );
@@ -170,6 +173,14 @@ final class ITech_CP_Studio {
 			}
 		}
 		if ( ! $internal ) { $issues[] = 'no_internal_links_detected'; }
+		if ( $unresolved ) { $issues[] = 'unresolved_internal_targets'; }
+		if ( preg_match_all( '/<h1\b/i', $data['content'] ) > 0 ) { $issues[] = 'h1_in_content'; }
+		if ( class_exists( 'WP_HTML_Tag_Processor' ) ) {
+			$images = new WP_HTML_Tag_Processor( $data['content'] );
+			$missing_alt = 0;
+			while ( $images->next_tag( array( 'tag_name' => 'IMG' ) ) ) { if ( null === $images->get_attribute( 'alt' ) ) { ++$missing_alt; } }
+			if ( $missing_alt ) { $issues[] = 'missing_image_alt_attribute'; }
+		}
 		$same_title = get_posts( array( 'post_type' => 'post', 'post_status' => 'publish', 'has_password' => false, 'title' => $data['title'], 'numberposts' => 2, 'fields' => 'ids' ) );
 		if ( $same_title ) { $issues[] = 'published_same_title'; }
 		$length = static function ( $value ) { return function_exists( 'mb_strlen' ) ? mb_strlen( $value, 'UTF-8' ) : strlen( $value ); };
@@ -179,7 +190,7 @@ final class ITech_CP_Studio {
 		return array( 'site' => get_bloginfo( 'name' ), 'language' => get_locale(), 'brand_voice' => (string) get_option( 'itech_cp_brand', '' ), 'approval_required' => true );
 	}
 	public static function doctor( $input ) {
-		return array( 'https' => 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ), 'wp' => get_bloginfo( 'version' ), 'abilities' => function_exists( 'wp_get_ability' ), 'providers' => ITech_CP_SEO::providers(), 'tool_count' => count( array_filter( self::ALL_TOOLS, array( __CLASS__, 'permitted' ) ) ), 'oauth_configured' => ITech_CP_Connections::oauth_configured() || ITech_CP_OAuth::enabled() );
+		return array( 'https' => 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ), 'wp' => get_bloginfo( 'version' ), 'abilities' => function_exists( 'wp_get_ability' ), 'providers' => ITech_CP_SEO::providers(), 'tool_count' => count( array_filter( self::ALL_TOOLS, array( __CLASS__, 'permitted' ) ) ), 'oauth_configured' => ITech_CP_Connections::oauth_configured() || ITech_CP_OAuth::enabled(), 'local_oauth_enabled' => ITech_CP_OAuth::enabled(), 'mcp_endpoint' => ITech_CP_OAuth::resource(), 'pretty_permalinks' => (bool) get_option( 'permalink_structure' ), 'mcp_adapter_loaded' => class_exists( '\WP\MCP\Transport\HttpTransport' ), 'database_storage_ready' => 1 === (int) get_option( 'itech_cp_storage_version' ), 'external_handshake_verified' => false );
 	}
 	public static function gsc( $input ) { return ITech_CP_Connections::google( 'gsc' ); }
 	public static function ga4( $input ) { return ITech_CP_Connections::google( 'ga4' ); }
@@ -247,14 +258,14 @@ final class ITech_CP_Studio {
 		echo '<li>' . esc_html( $adapter ? __( 'Official MCP Adapter: active', 'itech-content-publisher' ) : __( 'Official MCP Adapter: not detected (REST works without it)', 'itech-content-publisher' ) ) . ' <a href="' . esc_url( admin_url( 'plugins.php' ) ) . '">' . esc_html__( 'Plugins', 'itech-content-publisher' ) . '</a></li>';
 		echo '<li>' . esc_html( function_exists( 'wp_is_application_passwords_available' ) && wp_is_application_passwords_available() ? __( 'Application Passwords: available', 'itech-content-publisher' ) : __( 'Application Passwords: unavailable; check HTTPS and security plugins', 'itech-content-publisher' ) ) . '</li>';
 		echo '<li>' . esc_html( $users ? __( 'Dedicated author account: found', 'itech-content-publisher' ) : __( 'Create a dedicated account with the iTech Content Author role', 'itech-content-publisher' ) ) . ' <a href="' . esc_url( admin_url( 'user-new.php' ) ) . '">' . esc_html__( 'Add user', 'itech-content-publisher' ) . '</a></li></ul>';
-		echo '<label for="itech-cp-endpoint">' . esc_html__( 'MCP server URL', 'itech-content-publisher' ) . '</label><input id="itech-cp-endpoint" class="large-text" readonly value="' . esc_attr( $endpoint ) . '">';
+		echo '<label for="itech-cp-endpoint">' . esc_html__( 'Legacy MCP server URL', 'itech-content-publisher' ) . '</label><input id="itech-cp-endpoint" class="large-text" readonly value="' . esc_attr( $endpoint ) . '">';
 		echo '<details open><summary><strong>' . esc_html__( 'Setup manual — start here', 'itech-content-publisher' ) . '</strong></summary><ol>';
 		foreach ( array(
-			__( 'Activate the official MCP Adapter. It creates its default endpoint automatically; a separate settings screen is not required.', 'itech-content-publisher' ),
+			__( 'Activate the official MCP Adapter. Enable the direct ChatGPT connection above and optionally select the editorial preset. The remaining steps describe the legacy Application Password connection.', 'itech-content-publisher' ),
 			__( 'Create a new user with only the iTech Content Author role. Never connect an administrator.', 'itech-content-publisher' ),
 			__( 'Edit that user, find Application Passwords, create one for your AI client and copy it once. Keep it in the client credential store; never paste credentials into Brand Voice or a chat.', 'itech-content-publisher' ),
 			__( 'Select the allowed tools below and save. For editorial work enable site-context, list-drafts, get-draft, list-terms, quality-check, internal-links and connection-doctor as needed.', 'itech-content-publisher' ),
-			__( 'In a compatible MCP client configure the URL above with HTTPS Basic authentication: dedicated username and Application Password. Some clients need a local MCP bridge; ChatGPT custom servers may require a separate OAuth provider and an eligible account.', 'itech-content-publisher' ),
+			__( 'In a compatible MCP client configure the URL above with HTTPS Basic authentication: dedicated username and Application Password. Some legacy clients need a local MCP bridge. For ChatGPT use the dedicated OAuth endpoint above instead.', 'itech-content-publisher' ),
 			__( 'Test discover-abilities, then get-ability-info and execute-ability for itech-content/connection-doctor. Create a test draft, review it in Posts and submit for review. Only a separate editor can publish.', 'itech-content-publisher' ),
 			__( 'If authentication fails, check HTTPS, the account role, Application Password availability and whether your host/security plugin forwards Authorization headers. Never disable authentication or publish permissions to fix a connection.', 'itech-content-publisher' ),
 		) as $step ) {
@@ -273,6 +284,17 @@ final class ITech_CP_Studio {
 		ITech_CP_OAuth::panel( $users );
 		ITech_CP_Setup::panel( $users );
 		self::setup_guide( $users );
+		echo '<h2>' . esc_html__( 'Editorial permissions preset', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'Grant editorial tools to one dedicated account. Google reports remain off. Publishing is always reserved for a human editor.', 'itech-content-publisher' ) . '</p>';
+		if ( $users ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="itech_cp_preset">';
+			wp_nonce_field( 'itech_cp_preset' );
+			echo '<select name="agent">';
+			foreach ( $users as $user ) { if ( ITech_CP_Setup::eligible( $user ) ) { echo '<option value="' . esc_attr( $user->ID ) . '">' . esc_html( $user->user_login ) . '</option>'; } }
+			echo '</select> ';
+			submit_button( __( 'Apply editorial preset', 'itech-content-publisher' ), 'secondary', 'submit', false );
+			echo '</form>';
+		}
+		self::editorial_queue();
 		// Read-only preview: no persisted changes until an administrator saves the form.
 		$preview = isset( $_GET['brand_preview'] ) && is_string( $_GET['brand_preview'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['brand_preview'] ) ) && check_admin_referer( 'itech_cp_brand_preview' );
 		$brand = $preview ? self::generate_brand() : (string) get_option( 'itech_cp_brand', '' );
@@ -297,11 +319,20 @@ final class ITech_CP_Studio {
 			echo '</fieldset>';
 		}
 		submit_button( __( 'Save permissions and context', 'itech-content-publisher' ) );
-		echo '</form><h2>' . esc_html__( 'Connections', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'OAuth and Google credentials must be configured outside WordPress options. See the setup manual. Never put secrets in brand voice.', 'itech-content-publisher' ) . '</p><h2>' . esc_html__( 'Recent activity (last 200 calls)', 'itech-content-publisher' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Time', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'User ID', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Tool', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Result', 'itech-content-publisher' ) . '</th></tr></thead><tbody>';
-		foreach ( array_reverse( (array) get_option( 'itech_cp_activity', array() ) ) as $event ) {
+		echo '</form><h2>' . esc_html__( 'Connections', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'Local ChatGPT OAuth is configured above. Optional Google and external OAuth credentials belong in wp-config.php. Never put secrets in brand voice.', 'itech-content-publisher' ) . '</p><h2>' . esc_html__( 'Recent activity (last 200 calls; 30-day retention)', 'itech-content-publisher' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Time', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'User ID', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Tool', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Result', 'itech-content-publisher' ) . '</th></tr></thead><tbody>';
+		foreach ( ITech_CP_Storage::events() as $event ) {
 			echo '<tr><td>' . esc_html( $event['time'] ?? '' ) . '</td><td>' . esc_html( $event['user'] ?? '' ) . '</td><td>' . esc_html( $event['tool'] ?? '' ) . '</td><td>' . esc_html( $event['status'] ?? '' ) . '</td></tr>';
 		}
-		echo '</tbody></table></div>';
+		echo '</tbody></table><p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=itech_cp_audit_export' ), 'itech_cp_audit_export' ) ) . '">' . esc_html__( 'Export latest 1,000 activity records (JSON)', 'itech-content-publisher' ) . '</a></p></div>';
+	}
+	public static function editorial_queue() {
+		$posts = get_posts( array( 'post_type' => 'post', 'post_status' => array( 'draft', 'pending', 'future' ), 'meta_key' => '_itech_cp_managed', 'numberposts' => 30, 'orderby' => 'modified', 'order' => 'DESC' ) );
+		echo '<h2>' . esc_html__( 'Editorial queue and planned dates', 'itech-content-publisher' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Article', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Status', 'itech-content-publisher' ) . '</th><th>' . esc_html__( 'Planned date', 'itech-content-publisher' ) . '</th></tr></thead><tbody>';
+		foreach ( $posts as $post ) {
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) { continue; }
+			echo '<tr><td><a href="' . esc_url( get_edit_post_link( $post->ID ) ) . '">' . esc_html( $post->post_title ) . '</a></td><td>' . esc_html( $post->post_status ) . '</td><td>' . esc_html( get_post_meta( $post->ID, '_itech_cp_planned_date', true ) ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
 	}
 	public static function save_settings() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'Not permitted.', 'itech-content-publisher' ), '', array( 'response' => 403 ) ); }

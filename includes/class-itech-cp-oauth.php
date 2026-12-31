@@ -94,7 +94,7 @@ PRIMARY KEY  (id)
 	public static function server( $adapter ) {
 		// A separate server exposes only this plugin's abilities, not third-party tools.
 		$tools = array_map( static function ( $name ) { return 'itech-content/' . $name; }, ITech_CP_Studio::ALL_TOOLS );
-		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '0.4.0',
+		$adapter->create_server( 'itech-content-server', 'mcp', 'itech-content-server', 'iTech Content Publisher', 'Restricted editorial tools', '1.0.0',
 			array( \WP\MCP\Transport\HttpTransport::class ), \WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class, null, $tools, array(), array() );
 	}
 	public static function metadata( $kind ) {
@@ -295,7 +295,10 @@ PRIMARY KEY  (id)
 	}
 	public static function panel( $users ) {
 		if ( ! self::admin() ) { return; }
-		echo '<h2>' . esc_html__( 'Direct ChatGPT connection (OAuth 2.1 preview)', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'Local authorization server. Enable once, then add this MCP address in ChatGPT and approve the connection as a site administrator. No external OAuth provider.', 'itech-content-publisher' ) . '</p>';
+		echo '<h2>' . esc_html__( 'Direct ChatGPT connection (OAuth 2.1 profile)', 'itech-content-publisher' ) . '</h2><p>' . esc_html__( 'Local authorization server. Enable once, then add this MCP address in ChatGPT and approve the connection as a site administrator. No external OAuth provider.', 'itech-content-publisher' ) . '</p>';
+		$row = self::read();
+		$grant = $row['data']['grant'] ?? array();
+		if ( self::enabled() ) { echo '<p>' . esc_html( ( $grant['access_expires'] ?? 0 ) > time() ? __( 'Access token active (local status)', 'itech-content-publisher' ) : __( 'Awaiting authorization or access token expired', 'itech-content-publisher' ) ) . '</p>'; }
 		echo '<p><strong>' . esc_html( self::enabled() ? __( 'OAuth enabled', 'itech-content-publisher' ) : __( 'OAuth disabled', 'itech-content-publisher' ) ) . '</strong></p><p><code>' . esc_html( self::resource() ) . '</code></p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="itech_cp_oauth_configure">';
 		wp_nonce_field( 'itech_cp_oauth_configure' );
@@ -303,6 +306,7 @@ PRIMARY KEY  (id)
 		foreach ( $users as $user ) { if ( ITech_CP_Setup::eligible( $user ) ) { echo '<option value="' . esc_attr( $user->ID ) . '">' . esc_html( $user->user_login ) . '</option>'; } }
 		if ( ! username_exists( ITech_CP_Setup::LOGIN ) ) { echo '<option value="0">' . esc_html__( 'Create new dedicated author', 'itech-content-publisher' ) . '</option>'; }
 		echo '</select></label> ';
+		echo '<label><input type="checkbox" name="editorial_preset" value="1"> ' . esc_html__( 'Also apply editorial permissions preset (replaces existing tool grants)', 'itech-content-publisher' ) . '</label> ';
 		submit_button( __( 'Enable / reset ChatGPT connection', 'itech-content-publisher' ), 'primary', 'enable', false );
 		submit_button( __( 'Disable and revoke', 'itech-content-publisher' ), 'secondary', 'disable', false );
 		echo '</form><p>' . esc_html__( 'Reset invalidates all existing local OAuth credentials. Choose an existing author or create one automatically. Root site URL, pretty permalinks and HTTPS are required.', 'itech-content-publisher' ) . '</p>';
@@ -312,6 +316,11 @@ PRIMARY KEY  (id)
 		check_admin_referer( 'itech_cp_oauth_configure' );
 		$agent = isset( $_POST['agent'] ) && is_scalar( $_POST['agent'] ) ? absint( $_POST['agent'] ) : 0;
 		$ok = isset( $_POST['disable'] ) ? self::disable() : self::configure( $agent );
+		if ( $ok && ! isset( $_POST['disable'] ) && isset( $_POST['editorial_preset'] ) ) {
+			$row = self::read();
+			if ( self::active( $row ) ) { update_user_meta( $row['data']['agent'], '_itech_cp_permissions', ITech_CP_Editorial::PRESET ); }
+		}
+		if ( $ok ) { ITech_CP_Studio::audit( array( 'user' => get_current_user_id(), 'tool' => 'oauth-configure', 'status' => isset( $_POST['disable'] ) ? 'revoked' : 'ok' ) ); }
 		if ( ! $ok ) { wp_die( esc_html__( 'Configuration failed. Verify HTTPS, pretty permalinks, account role and database permissions.', 'itech-content-publisher' ), '', array( 'response' => 400, 'back_link' => true ) ); }
 		wp_safe_redirect( admin_url( 'tools.php?page=itech-cp-studio' ) );
 		exit;

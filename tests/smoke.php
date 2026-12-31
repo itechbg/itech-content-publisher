@@ -61,7 +61,7 @@ icp_expect( 1 === count( $items ) && WP_Application_Passwords::check_password( s
 icp_expect( get_option( 'admin_email' ) === $setup_mail[0]['to'] && false !== strpos( $setup_mail[0]['message'], $connection['mcp_url'] ) && false === strpos( $setup_mail[0]['message'], $connection['application_password'] ) && false === strpos( $setup_mail[0]['message'], $connection['login_password'] ), 'safe admin email default' );
 icp_expect( is_wp_error( ITech_CP_Setup::provision() ), 'duplicate account refused' );
 $second = ITech_CP_Setup::provision( $agent_id, true );
-icp_expect( ! is_wp_error( $second ) && '' === $second['login_password'] && false !== strpos( $setup_mail[1]['message'], $second['application_password'] ) && $agent->user_pass === get_userdata( $agent_id )->user_pass, 'explicit email opt-in and existing login unchanged' );
+icp_expect( ! is_wp_error( $second ) && '' === $second['login_password'] && false === strpos( $setup_mail[1]['message'], $second['application_password'] ) && $agent->user_pass === get_userdata( $agent_id )->user_pass, 'secrets never mailed even with legacy opt-in; login unchanged' );
 $https_home = static function () { return 'https://example.com'; };
 $https_rest = static function () { return 'https://example.com/wp-json/mcp/mcp-adapter-default-server'; };
 $probe_seen = false;
@@ -153,6 +153,29 @@ icp_expect( is_wp_error( icp_run( 'rollback-draft', array( 'id' => $draft_id ) )
 icp_expect( ! is_wp_error( icp_run( 'save-draft', array( 'id' => $draft_id, 'title' => 'Studio test', 'slug' => 'studio-test', 'content' => '<p>Third version</p>' ) ) ), 'new undo snapshot' );
 wp_update_post( array( 'ID' => $draft_id, 'post_content' => '<p>Manual change</p>' ) );
 icp_expect( is_wp_error( icp_run( 'rollback-draft', array( 'id' => $draft_id ) ) ), 'rollback rejects changed content' );
+$read = icp_run( 'get-draft', array( 'id' => $draft_id ) );
+icp_expect( isset( $read['revision'] ) && strlen( $read['revision'] ) === 64, 'revision fingerprint returned' );
+$stale = icp_run( 'save-draft', array( 'id' => $draft_id, 'title' => 'Studio test', 'content' => 'Stale content', 'expected_revision' => str_repeat( '0', 64 ) ) );
+icp_expect( is_wp_error( $stale ) && '<p>Manual change</p>' === get_post( $draft_id )->post_content, 'stale revision refused' );
+$history = icp_run( 'revision-history', array( 'id' => $draft_id ) );
+icp_expect( is_array( $history ) && count( $history ) >= 2, 'bounded revision history' );
+icp_expect( is_wp_error( icp_run( 'restore-revision', array( 'id' => $draft_id, 'revision' => $history[0]['revision'], 'expected_revision' => str_repeat( '0', 64 ) ) ) ), 'stale revision restore refused' );
+icp_expect( is_array( icp_run( 'restore-revision', array( 'id' => $draft_id, 'revision' => $history[0]['revision'], 'expected_revision' => $read['revision'] ) ) ), 'explicit revision restored' );
+icp_expect( is_wp_error( icp_run( 'upload-image', array( 'filename' => 'bad.php', 'data' => base64_encode( '<?php echo 1;' ) ) ) ), 'unsafe upload rejected' );
+$img = imagecreatetruecolor( 16, 16 );
+ob_start();
+imagepng( $img );
+$png = ob_get_clean();
+imagedestroy( $img );
+$image = icp_run( 'upload-image', array( 'filename' => 'test-editorial.png', 'data' => base64_encode( $png ), 'alt' => 'Editorial test image' ) );
+icp_expect( is_array( $image ) && wp_attachment_is_image( $image['id'] ) && (int) get_post( $image['id'] )->post_author === $a, 'valid image uploaded and owned' );
+$current = icp_run( 'get-draft', array( 'id' => $draft_id ) );
+icp_expect( is_array( icp_run( 'set-featured-image', array( 'id' => $draft_id, 'media' => $image['id'], 'expected_revision' => $current['revision'] ) ) ) && $image['id'] === (int) get_post_thumbnail_id( $draft_id ), 'owned featured image set' );
+
+icp_expect( is_array( icp_run( 'seo-preview', array( 'id' => $draft_id ) ) ) && is_array( icp_run( 'content-inventory', array( 'page' => 1 ) ) ), 'extra read tools' );
+$native = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $draft_id );
+$native->set_param( 'title', 'Unauthorized bypass' );
+icp_expect( rest_do_request( $native )->get_status() === 403, 'native REST draft bypass refused' );
 $quality = icp_run( 'quality-check', array( 'id' => $draft_id ) );
 icp_expect( is_array( $quality ) && isset( $quality['issues'] ), 'quality check' );
 icp_expect( is_array( icp_run( 'list-media', array( 'page' => 1 ) ) ) && is_array( icp_run( 'list-terms', array( 'page' => 1 ) ) ), 'media and taxonomy discovery' );
@@ -162,7 +185,7 @@ update_option( 'itech_cp_brand', 'Professional Bulgarian', false );
 icp_expect( 'Professional Bulgarian' === icp_run( 'site-context', array( 'page' => 1 ) )['brand_voice'], 'brand rules' );
 icp_expect( is_array( icp_run( 'connection-doctor', array( 'page' => 1 ) ) ), 'safe connection diagnostics' );
 icp_expect( is_wp_error( icp_run( 'search-console', array( 'page' => 1 ) ) ), 'Google unavailable without explicit credentials' );
-icp_expect( count( get_option( 'itech_cp_activity', array() ) ) > 0, 'activity log records calls' );
+icp_expect( count( ITech_CP_Storage::events() ) > 0, 'activity log records calls' );
 wp_set_current_user( $b );
 update_user_meta( $b, '_itech_cp_permissions', ITech_CP_Studio::ALL_TOOLS );
 icp_expect( is_wp_error( icp_run( 'get-draft', array( 'id' => $draft_id ) ) ), 'foreign draft read denied' );
@@ -188,10 +211,10 @@ icp_expect( 'mock' === icp_run( 'search-console', array( 'page' => 1 ) )['rows']
 icp_expect( 'mock' === icp_run( 'analytics-report', array( 'page' => 1 ) )['rows'][0]['test'], 'GA4 request and response' );
 remove_filter( 'pre_http_request', $google_mock, 10 );
 update_option( 'itech_cp_rate_limit', 5, false );
-set_transient( 'itech_cp_rate_' . $a . '_' . floor( time() / 60 ), 5, 120 );
+for ( $i = 0; $i < 5; ++$i ) { ITech_CP_Storage::quota( $a, 5 ); }
 $limited = icp_run( 'connection-doctor', array( 'page' => 1 ) );
 icp_expect( is_wp_error( $limited ) && 429 === $limited->get_error_data()['status'], 'rate limit' );
-delete_transient( 'itech_cp_rate_' . $a . '_' . floor( time() / 60 ) );
-update_option( 'itech_cp_rate_limit', 30, false );
+
+update_option( 'itech_cp_rate_limit', 120, false );
 echo 'ALL SCENARIOS PASSED on WP ' . get_bloginfo( 'version' ) . ' PHP ' . PHP_VERSION . "\n";
 if ( is_dir( '/testresults' ) ) { file_put_contents( '/testresults/success.txt', 'PASS' ); }

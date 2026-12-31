@@ -71,13 +71,8 @@ final class ITech_CP_Setup {
 			. 'Site: ' . $details['site'] . "\nUsername: " . $details['username'] . "\nCredential: " . $details['credential_name']
 			. "\nMCP URL: " . $endpoint . "\nREST URL: " . $details['rest_url'] . "\nManage / revoke access: " . $studio
 			. "\nManual: https://github.com/itechbg/itech-content-publisher/blob/HEAD/docs/SETUP.md\n\n";
-		if ( $email_secrets ) {
-			$message .= "WARNING: This email contains credentials. Delete it after saving them in your password manager.\nApplication Password: " . $details['application_password'] . "\n";
-			if ( $login_password ) { $message .= 'WordPress login password: ' . $login_password . "\n"; }
-		} else {
-			$message .= "Passwords were displayed once in the administrator setup screen. They are not included in this email. Generate a replacement in Content Studio if needed.\n";
-		}
-		$message .= "\nDesktop MCP configuration (Node.js required; keep private):\n" . self::client_config( $details, $email_secrets ) . "\n";
+		$message .= "Passwords were displayed once in the administrator setup screen. They are never included in email. Generate a replacement in Content Studio if needed.\n";
+		$message .= "\nDesktop MCP configuration (Node.js required; keep private):\n" . self::client_config( $details, false ) . "\n";
 		$details['mail_sent'] = wp_mail( $admin_email, 'iTech Content Publisher — connection setup', $message );
 		ITech_CP_Studio::audit( array( 'time' => gmdate( 'c' ), 'user' => get_current_user_id(), 'tool' => 'connection-provision', 'status' => 'ok' ) );
 		return $details;
@@ -143,7 +138,6 @@ final class ITech_CP_Setup {
 			echo '<option value="0">' . esc_html__( 'Create new dedicated account', 'itech-content-publisher' ) . '</option>';
 		}
 		echo '</select></p><p>' . esc_html__( 'Setup details are sent to the WordPress Administration Email Address:', 'itech-content-publisher' ) . ' <strong>' . esc_html( get_option( 'admin_email' ) ) . '</strong></p>';
-		echo '<p><label><input type="checkbox" name="email_secrets" value="1"> ' . esc_html__( 'Also include new passwords in email (not recommended: mail systems and logs may retain them).', 'itech-content-publisher' ) . '</label></p>';
 		echo '<p><label><input type="checkbox" name="test_connection" value="1" checked> ' . esc_html__( 'Test the MCP endpoint over same-origin HTTPS after setup (optional).', 'itech-content-publisher' ) . '</label></p>';
 		submit_button( __( 'Create secure connection', 'itech-content-publisher' ), 'primary', 'submit', false );
 		echo '</form><h3>' . esc_html__( 'Active Application Passwords', 'itech-content-publisher' ) . '</h3>';
@@ -174,7 +168,7 @@ final class ITech_CP_Setup {
 		if ( ! isset( $_POST['agent_id'] ) || ! is_string( $_POST['agent_id'] ) || ! ctype_digit( sanitize_text_field( wp_unslash( $_POST['agent_id'] ) ) ) ) {
 			wp_die( esc_html__( 'Select a dedicated account.', 'itech-content-publisher' ), '', array( 'response' => 400 ) );
 		}
-		$email_secrets = isset( $_POST['email_secrets'] ) && is_string( $_POST['email_secrets'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['email_secrets'] ) );
+		$email_secrets = false;
 		$result = self::provision( self::posted_id(), $email_secrets );
 		if ( is_wp_error( $result ) ) {
 			wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400, 'back_link' => true ) );

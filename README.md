@@ -1,17 +1,14 @@
-# iTech Content Publisher
+# iTech Content Publisher 1.0.0
 
-GPL-2.0-or-later, development preview 0.3.2. **Not a production release.**
-WordPress 6.9+ (Abilities API). No required paid service or telemetry. Optional OAuth introspection and Google read-only reports use explicitly configured external services.
+**Release candidate for site acceptance tests; do not install on a production site without a backup and staging validation.** GPL-2.0-or-later. WordPress 6.9+ (Abilities API), PHP 7.4+. The supported version matrix for this candidate must pass CI and local acceptance before release.
 
-The assistant creates and submits drafts; a human editor publishes or schedules them in WordPress. SEO title and description are applied only after editor approval. Adapters target Yoast SEO 29+, Rank Math, and AIOSEO 4.9.8+ using their existing metadata interfaces. Extended tools are opt-in per agent. See [Studio and connections](docs/STUDIO.md) for precise support and limitations.
+Direct ChatGPT ↔ WordPress connection via a dedicated MCP Adapter server and a local, opt-in OAuth 2.1-profile authorization server. No external OAuth provider, paid service, AI API key or WordPress.org account is required for this direct connection. The official MCP Adapter must be active. Client eligibility and callback compatibility need live validation.
 
-See [setup](docs/SETUP.md), [security](SECURITY.md), and [release gate](docs/TESTING.md). Build the installable ZIP with `python3 scripts/build.py`.
+25 editorial abilities: draft preparation/review, media, SEO suggestions, links, bounded quality checks, editorial scheduling proposals, site context, activity, and optional Google reports. New permissions are opt-in. The dedicated role cannot publish; a human editor approves and publishes. SEO title/description are supported via the existing verified Yoast SEO 29+, Rank Math and AIOSEO 4.9.8+ paths; other SEO fields remain suggestions, not automatically written.
 
-Open Tools → iTech Content Studio for the guided setup, editable starter Brand Voice, per-author permissions and connection URL. The starter profile is generated locally using public metadata, not an external AI service.
+- [Install and configure](docs/SETUP.md)
+- [Feature and permission reference](docs/STUDIO.md)
+- [Five acceptance test cycles](docs/TESTING.md)
+- [Security and limitations](SECURITY.md)
 
-Connection Manager creates a dedicated user and native WordPress Application Password in one operation or issues a new credential for an existing dedicated author. The site administrator receives connection details; secret email is deliberately opt-in.
-
-Version 0.4.0 adds a local OAuth 2.1-profile preview for direct ChatGPT access.
-The dedicated MCP server exposes only iTech abilities, requests explicit
-site-admin consent, and retains the author permission model. See SETUP.md
-for the exact callback, prerequisites, and known limitations.
+Build a WordPress installable ZIP with `python3 scripts/build.py`. Open **Tools → iTech Content Studio**. Never share credentials in chat or email.
