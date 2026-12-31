@@ -66,11 +66,22 @@ jobs:
           wp plugin install "$(python3 scripts/build.py)" --activate --path="$site"
           wp plugin install mcp-adapter --activate --path="$site"
           if [ "$WOO_PLUGIN" = "yes" ]; then wp plugin install woocommerce --activate --path="$site"; fi
-          if [ -n "$SEO_PLUGIN" ]; then wp plugin install "$SEO_PLUGIN" --activate --path="$site"; fi
+          if [ -n "$SEO_PLUGIN" ]; then
+            # Explicit installation and assertion: never let an absent provider pass a named job.
+            curl --fail --location --retry 3 --silent --show-error "https://downloads.wordpress.org/plugin/${SEO_PLUGIN}.latest-stable.zip" -o "$RUNNER_TEMP/${SEO_PLUGIN}.zip"
+            wp plugin install "$RUNNER_TEMP/${SEO_PLUGIN}.zip" --activate --path="$site"
+            wp plugin is-active "$SEO_PLUGIN" --path="$site"
+          fi
           wp plugin list --path="$site"
           wp config set WP_ENVIRONMENT_TYPE local --path="$site"
+          if [ -n "$SEO_PLUGIN" ]; then
+            expected=""
+            case "$SEO_PLUGIN" in wordpress-seo) expected=yoast;; seo-by-rank-math) expected=rankmath;; all-in-one-seo-pack) expected=aioseo;; esac
+            actual="$(wp eval 'echo implode(",", ITech_CP_SEO::providers());' --path="$site")"
+            test "$actual" = "$expected"
+          fi
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path="$site"
-          if [ "$WOO_PLUGIN" = "yes" ]; then wp eval-file "$GITHUB_WORKSPACE/tests/woo.php" --path="$site"; fi
+          if [ "$WOO_PLUGIN" = "yes" ]; then wp option update woocommerce_coming_soon no --path="$site"; wp eval-file "$GITHUB_WORKSPACE/tests/woo.php" --path="$site"; fi
           wp rewrite structure '/%postname%/' --path="$site"
           wp eval-file "$GITHUB_WORKSPACE/tests/oauth.php" --path="$site"
       - name: Authenticated MCP HTTP smoke
@@ -81,7 +92,7 @@ jobs:
           export ICP_TEST_PASSWORD="$(wp user application-password create icp-agent ci-mcp --porcelain --path="$site")"
           wp server --host=127.0.0.1 --port=8085 --path="$site" >"$RUNNER_TEMP/wp-http.log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'result=$?; if [ "$result" -ne 0 ]; then tail -n 100 "$RUNNER_TEMP/wp-http.log"; fi; kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8085/ >/dev/null && break; sleep 1; done
           python3 tests/mcp-http.py
           export ICP_OAUTH_TOKEN="$(wp eval-file "$GITHUB_WORKSPACE/tests/oauth-fixture.php" --path="$site")"
